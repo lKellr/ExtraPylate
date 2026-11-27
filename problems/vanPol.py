@@ -4,8 +4,11 @@ from numpy.typing import NDArray
 
 import numpy as np
 from matplotlib import pyplot as plt
-from solvers.simple_explicit import *
-from solvers.Extrapolation_Scheme import LimplicitEulerExtrapolation
+from solvers.explicit import *
+from solvers.Extrapolation_Scheme import (
+    LimplicitEulerExtrapolation,
+    StepControllerExtrapKH_HW,
+)
 import logging
 
 logging.basicConfig(level=logging.DEBUG)
@@ -25,12 +28,24 @@ def x_dot(t: float, x: NDArray[np.floating]) -> NDArray[np.floating]:
     return np.array([x[1], ((1 - x[0] ** 2) * x[1] - x[0]) / epsilon])
 
 
-t_max = 1
+t_max = 1.0
 x0: NDArray[Any] = np.array([2.0, 0.0])
 
+def jac(t: float, x: NDArray[np.floating]):
+    return np.array(
+        [
+            [0.0, 1.0],
+            [(-2 * x[0] * x[1] - 1.0) / epsilon, (1.0 - x[0] * x[0]) / epsilon],
+        ],
+        dtype=x.dtype,
+    )
 
 s = LimplicitEulerExtrapolation(
-    ode_fun=x_dot, num_odes=2, jac_fun=None, atol=1e-3, rtol=1e-2, table_size=12
+    ode_fun=x_dot,
+    num_odes=2,
+    jac_fun=jac,
+    step_controller=StepControllerExtrapKH_HW(atol=1e-3, rtol=1e-2),
+    table_size=12,
 )
 time, result, solve_info = s.solve(x0, t_max, 1e-3)
 
