@@ -1082,7 +1082,7 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
                 tol_Newton = self.atol_newton + self.rtol_newton * x0
                 delta_x_1: NDArray[np.floating] = lu_solve(
                     lu_and_piv,
-                    b=rhs - delta_x_0,  # pyright: ignore[reportPossiblyUnboundVariable]
+                    b=rhs - self.mass_matrix @ delta_x_0,  # pyright: ignore[reportPossiblyUnboundVariable]
                     overwrite_b=True,
                     check_finite=False,
                 )
