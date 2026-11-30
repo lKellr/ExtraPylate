@@ -208,7 +208,7 @@ class TestConvergence:
             for k in [1, 3, 5]
         ]
         + [
-            (EulerExtrapolationMass, k, k + 1, {"mass_matrix": np.eye(1)})
+            (EulerExtrapolationMass, k, k + 1, {"mass_matrix": np.identity(1)})
             for k in [1, 3, 5]
         ]
         + [(ModMidpointExtrapolation, k, k + 1, {}) for k in [1, 3, 5]]
@@ -217,7 +217,7 @@ class TestConvergence:
             for k in [1, 3, 5]
         ]
         + [
-            (ModMidpointExtrapolationMass, k, k + 1, {"mass_matrix": np.eye(1)})
+            (ModMidpointExtrapolationMass, k, k + 1, {"mass_matrix": np.identity(1)})
             for k in [1, 3, 5]
         ]
         + [
@@ -225,7 +225,7 @@ class TestConvergence:
                 ModMidpointExtrapolationMass,
                 k,
                 k + 1,
-                {"mass_matrix": np.eye(1), "use_smoothing": True},
+                {"mass_matrix": np.identity(1), "use_smoothing": True},
             )
             for k in [1, 3, 5]
         ]
