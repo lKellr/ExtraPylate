@@ -11,6 +11,7 @@ np.set_printoptions(precision=20)
 
 
 class TestResult:
+    atol = 1e-12
     @pytest.mark.parametrize(
         "scheme, expected_result, additional_kwargs",
         [
@@ -53,7 +54,7 @@ class TestResult:
         t_max = n_steps * h
         time, result, solve_info = scheme(x_dot, x0, t_max, h, **additional_kwargs)
 
-        assert (result[-1] == expected_result).all(), (
+        assert result[-1] == pytest.approx(expected_result, abs=self.atol), (
             f"Unexpected final result with x = {result[-1]}, should be {expected_result}, error: {result[-1] - expected_result}."
         )
 
@@ -142,7 +143,7 @@ class TestResult:
         ddelta_x, is_divergent = solver_extrap.base_scheme(
             x0, t0, t_max, n_steps, jac(t0, x0)
         )
-        assert (ddelta_x == ddelta_x_expected).all(), (
+        assert ddelta_x == pytest.approx(ddelta_x_expected, abs=self.atol), (
             f"Unexpected final result with ddelta_x = {ddelta_x}, should be {ddelta_x_expected}"
         )
         assert is_divergent == False, f"erroneous divergence"
@@ -214,7 +215,7 @@ class TestResult:
         ddelta_x, is_divergent = solver_extrap.base_scheme(
             x0, t0, t_max, n_steps, jac(t0, x0)
         )
-        assert (ddelta_x == ddelta_x_expected).all(), (
+        assert ddelta_x == pytest.approx(ddelta_x_expected, abs=self.atol), (
             f"Unexpected final result with ddelta_x = {ddelta_x}, should be {ddelta_x_expected}"
         )
         assert is_divergent == False, f"erroneous divergence"

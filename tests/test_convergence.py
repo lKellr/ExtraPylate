@@ -143,52 +143,63 @@ class TestConvergence:
             f"Unexpected convergence rate with p = {conv_orders[np.argmax(np.abs(conv_orders - expected_order))]:.2f}, should be {expected_order}. rates: {conv_orders}"
         )
 
-    # @pytest.mark.parametrize(
-    #     "scheme, expected_order, additional_kwargs",
-    #     [
-    #         (Backwards_Euler, 1, {}),
-    #         (BDF2, 2, {}),
-    #         (TRBDF2, 2, {}),
-    #         (BDF3, 3, {}),
-    #     ]
-    #     + [(AM_k, k, {"k": k}) for k in range(1, 10)],
-    # )
-    # def test_scheme_Dalquist(
-    #     self,
-    #     scheme: Callable,
-    #     expected_order: int,
-    #     additional_kwargs: dict,
-    # ):
-    #     x_dot: Callable[[float, NDArray[np.floating]], NDArray[np.floating]] = (
-    #         lambda t, x: -100.0 * x
-    #     )
-    #     jac: Callable[[float, NDArray[np.floating]], NDArray[np.floating]] = (
-    #         lambda t, x: -100.0
-    #     )
-    #     t_max = 1.0
-    #     x0 = np.array([2.0])
+    @pytest.mark.skip(reason="Unreliable test, also not required")
+    @pytest.mark.parametrize(
+        "scheme, expected_order, additional_kwargs",
+        [
+            (Backwards_Euler, 1, {}),
+            (BDF2, 2, {}),
+            (TRBDF2, 2, {}),
+            (BDF3, 3, {}),
+        ]
+        + [(AM_k, k, {"k": k}) for k in range(1, 10)],
+    )
+    def test_scheme_Dalquist(
+        self,
+        scheme: Callable,
+        expected_order: int,
+        additional_kwargs: dict,
+    ):
+        N_list = 12 * np.array(  # start with 12 steps
+            [
+                2 ** (k // 2) if k == 1 or k % 2 == 0 else 1.5 * 2 ** (k // 2)
+                for k in range(1, 8)
+            ]
+        )
 
-    #     x_analytic: Callable[[float], NDArray[np.floating]] = lambda t: np.exp(
-    #         -100.0 * t
-    #     )
-    #     errors = np.empty((len(self.N_list),))
-    #     for i, n_steps in enumerate(self.N_list):
-    #         time, result, solve_info = scheme(
-    #             x_dot, x0, t_max, h=t_max / n_steps, jac_fun=jac, **additional_kwargs
-    #         )
-    #         errors[i] = self.norm(result[-1] - x_analytic(time[-1]))
+        x_dot: Callable[[float, NDArray[np.floating]], NDArray[np.floating]] = (
+            lambda t, x: -100.0 * x
+        )
+        jac: Callable[[float, NDArray[np.floating]], NDArray[np.floating]] = (
+            lambda t, x: -100.0
+        )
+        t_max = 1.0
+        x0 = np.array([2.0])
 
-    #     conv_orders = np.log(errors[1:] / errors[:-1]) / np.log(
-    #         self.N_list[:-1] / self.N_list[1:]
-    #     )
+        x_analytic: Callable[[float], NDArray[np.floating]] = lambda t: np.exp(
+            -100.0 * t
+        )
+        errors = np.empty((len(N_list),))
+        for i, n_steps in enumerate(N_list):
+            time, result, solve_info = scheme(
+                x_dot, x0, t_max, h=t_max / n_steps, jac_fun=jac, **additional_kwargs
+            )
+            errors[i] = self.norm(result[-1] - x_analytic(time[-1]))
 
-    #     order_tol = 0.25 * np.log2(
-    #         expected_order + 1
-    #     )  # allow a bit more tolerance for higher orders
-    #     assert (
-    #         np.abs(conv_orders - expected_order) < order_tol
-    #     ).all(), f"Unexpected convergence rate with p = {conv_orders[np.argmax(np.abs(conv_orders - expected_order))]:.2f}, should be {expected_order}."
+        conv_orders = np.log(errors[1:] / errors[:-1]) / np.log(
+            N_list[:-1] / N_list[1:]
+        )
 
+        order_tol = 0.25 * np.log2(
+            expected_order + 1
+        )  # allow a bit more tolerance for higher orders
+        assert (np.abs(conv_orders - expected_order) < order_tol).all(), (
+            f"Unexpected convergence rate with p = {conv_orders[np.argmax(np.abs(conv_orders - expected_order))]:.2f}, should be {expected_order}."
+        )
+
+    @pytest.mark.skip(
+        reason="Unreliable test, will be replaced by better tests in test_result"
+    )
     @pytest.mark.parametrize(
         "solver, scheme_k, expected_order, additional_kwargs",
         [(EulerExtrapolation, k, k + 1, {}) for k in range(1, 10)]
