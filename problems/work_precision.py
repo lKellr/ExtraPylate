@@ -133,6 +133,7 @@ def benchmark_solver_stepsize(
     )
     return dat_solver
 
+
 # benchmark problem / log problem
 def x_dot_logproblem(t: float, x: NDArray[np.floating]) -> NDArray[np.floating]:
     return np.array(
@@ -145,6 +146,7 @@ def x_dot_logproblem(t: float, x: NDArray[np.floating]) -> NDArray[np.floating]:
 
 def x_analytic_logproblem(t: float) -> NDArray[np.floating]:
     return np.array([np.exp(np.sin(t * t)), np.exp(np.cos(t * t))]).T
+
 
 ## Duffing oscillator
 alpha = -1.0
