@@ -202,7 +202,9 @@ class TestConvergence:
     )
     @pytest.mark.parametrize(
         "solver, scheme_k, expected_order, additional_kwargs",
-        [(EulerExtrapolation, k, k + 1, {}) for k in range(1, 10)]
+        [
+            (EulerExtrapolation, k, k + 1, {}) for k in range(1, 8)
+        ]  # precision limit for bigger k's
         + [
             (EulerExtrapolation, k, k + 1, {"substep_seq": "Romberg"})
             for k in [1, 3, 5]
@@ -211,38 +213,49 @@ class TestConvergence:
             (EulerExtrapolationMass, k, k + 1, {"mass_matrix": np.identity(1)})
             for k in [1, 3, 5]
         ]
-        + [(ModMidpointExtrapolation, k, k + 1, {}) for k in [1, 3, 5]]
         + [
-            (ModMidpointExtrapolation, k, k + 1, {"use_smoothing": True})
-            for k in [1, 3, 5]
-        ]
+            (ModMidpointExtrapolation, k, 2 * (k + 1), {}) for k in [1, 3, 4]
+        ]  # precision limit for bigger k's
         + [
-            (ModMidpointExtrapolationMass, k, k + 1, {"mass_matrix": np.identity(1)})
-            for k in [1, 3, 5]
+            (ModMidpointExtrapolation, k, 2 * (k + 1), {"use_smoothing": True})
+            for k in [1, 3, 4]
         ]
         + [
             (
                 ModMidpointExtrapolationMass,
                 k,
-                k + 1,
+                2 * (k + 1),
+                {"mass_matrix": np.identity(1)},
+            )
+            for k in [1, 3, 4]
+        ]
+        + [
+            (
+                ModMidpointExtrapolationMass,
+                k,
+                2 * (k + 1),
                 {"mass_matrix": np.identity(1), "use_smoothing": True},
             )
-            for k in [1, 3, 5]
+            for k in [1, 3, 4]
         ]
-        + [(ModMidpointExtrapolationRational, k, k + 1, {}) for k in [1, 3, 5]]
-        + [(LimplicitEulerExtrapolation, k, k + 1, {"num_odes": 1}) for k in [1, 3, 5]]
         + [
-            (LimplicitMidpointExtrapolation, k, k + 1, {"num_odes": 1})
-            for k in [1, 3, 5]
+            (ModMidpointExtrapolationRational, k, 2 * (k + 1), {}) for k in [1, 3, 4]
+        ]  # order greater than 6 appears unattainable
+        + [
+            (LimplicitEulerExtrapolation, k, k + 1, {"num_odes": 1}) for k in [1, 3, 5]
+        ]  # asymptotic region starts later
+        + [
+            (LimplicitMidpointExtrapolation, k, 2 * (k + 1), {"num_odes": 1})
+            for k in [1, 3, 4]
         ]
         + [
             (
                 LimplicitMidpointExtrapolation,
                 k,
-                k + 1,
+                2 * k + 1,
                 {"num_odes": 1, "use_smoothing": True},
             )
-            for k in [1, 3, 5]
+            for k in [1, 3, 4]
         ],
     )
     def test_extrap_scheme(
@@ -252,7 +265,7 @@ class TestConvergence:
         expected_order: int,
         additional_kwargs: dict,
     ):
-        N_list = np.array([8, 12, 16])
+        N_list = np.array([4, 6, 8])
 
         def x_dot(t: float, x: NDArray[np.floating]) -> NDArray[np.floating]:
             return x * (2.0 - np.sin(t))
@@ -267,7 +280,7 @@ class TestConvergence:
         for i, n_steps in enumerate(N_list):
             solver_extrap = solver(
                 ode_fun=x_dot,
-                table_size=12,
+                table_size=scheme_k + 1,
                 step_controller=StepControllerExtrapDummy(),
                 **additional_kwargs,
             )
@@ -285,5 +298,5 @@ class TestConvergence:
             expected_order + 1
         )  # allow a bit more tolerance for higher orders
         assert (np.abs(conv_orders - expected_order) < order_tol).all(), (
-            f"Unexpected convergence rate with p = {conv_orders[np.argmax(np.abs(conv_orders - expected_order))]:.2f}, should be {expected_order}."
+            f"Unexpected convergence rate with p = {conv_orders[np.argmax(np.abs(conv_orders - expected_order))]:.2f}, should be {expected_order}.\n{errors}\n{solve_info}"
         )
