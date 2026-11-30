@@ -815,7 +815,7 @@ class StepControllerExtrapH(StepControllerExtrap):
 
 
 class StepControllerExtrapK(StepControllerExtrap):
-    """Step size controller with constant step size for extrapolation methods. The order is adapted to fulfill the desired error tolerance. A minimum order can be garanteed by setting a different pre_check_window"""
+    """Step size controller with constant step size for extrapolation methods. The order is adapted to fulfill the desired error tolerance. A minimum order can be guaranteed by setting a different pre_check_window"""
 
     def __init__(
         self,

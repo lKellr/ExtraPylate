@@ -394,9 +394,10 @@ class ExtrapolationSolver(ABC):
         while current_time < t_max:
             if (
                 current_time + step > t_max
-            ):  # shorten h if we would go further than necessary # TODO: this is inefficient since order selection is suboptimal with truncated step sizes
+            ):  # shorten h if we would go further than necessary
                 step = t_max - current_time
-                allow_early_check = True
+                allow_early_check = True  # order predicted from last step will be suboptimal, allowing early
+                # checking fixes it partially (for a shorter step we will converge earlier than predicted)
             if logger.isEnabledFor(logging.DEBUG):
                 logger.debug(
                     f"Starting step at time {current_time:.3f} of {t_max} with k_target = {k_target}, h = {step:.2E}"

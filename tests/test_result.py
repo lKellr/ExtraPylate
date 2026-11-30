@@ -1,6 +1,6 @@
 import numpy as np
 from numpy.typing import NDArray
-from modules.step_control import StepControllerExtrapDummy
+from modules.step_control import StepControllerExtrapDummy, StepControllerExtrapK
 import pytest
 from solvers.embedded import *
 from solvers.explicit import *
@@ -383,3 +383,50 @@ class TestResult:
         assert new_solution == pytest.approx(expected_result, abs=self.atol), (
             f"Unexpected final result with x = {new_solution}, should be {expected_result}, error: {new_solution - expected_result}."
         )
+
+    def test_extrap_solve_Brusselator(
+        self,
+    ):
+        def x_dot(t: float, x: NDArray[np.floating]):
+            return np.array(
+                [1.0 + x[0] * x[0] * x[1] - 4 * x[0], 3 * x[0] - x[0] * x[0] * x[1]],
+                dtype=x.dtype,
+            )
+
+        x0 = np.array([1.5, 3.0])
+        t0 = 0.5
+        t_max = 1.5
+        h0 = 0.15
+
+        n_steps = int(np.ceil((t_max - t0) / h0))
+
+        solver_extrap = EulerExtrapolation(
+            ode_fun=x_dot,
+            table_size=8,
+            step_controller=StepControllerExtrapK(pre_check_window=0),
+            substep_seq="harmonic",
+        )
+
+        time, result, solve_info = solver_extrap.solve(
+            x0=x0,
+            t0=t0,
+            t_max=t_max,
+            h_initial=h0,
+            k_initial=solver_extrap.table_size - 1,
+        )
+        assert time[0] == t0, "initial result time not matching t0"
+        assert time[-1] == t_max, "final result time not matching t_max"
+        assert time[1] - time[0] == pytest.approx(h0, abs=1e-12), (
+            "initial step size not matching specified one"
+        )
+        assert (result[0] == x0).all(), "initial result entry not matching x0"
+        assert len(time) == n_steps + 1, "wrong length of time vector"
+        assert len(time) == len(result), "length of time and results do not match"
+        assert solve_info["local_orders"] == [6] + [solver_extrap.table_size + 1] * (
+            n_steps - 2
+        ) + [6], (
+            "wrong k selected"
+        )  # first step and last steps allows ideal order selection. In between we use k = table_size-1
+        assert result[-1] == pytest.approx(
+            np.array([1.9687306510183473, 1.3872252671146696]), abs=self.atol
+        ), "unexpected final result"
