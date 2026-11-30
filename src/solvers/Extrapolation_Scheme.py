@@ -952,7 +952,7 @@ class ModMidpointExtrapolationRational(ModMidpointExtrapolation):
             T_finelow = T_extrap
 
             delta_T_h = T_finelow - T_coarselow
-            delta_T_hk = T_finelow - T_coarselowlow + 1e-12
+            delta_T_hk = T_finelow - T_coarselowlow + 1e-16
 
             T_extrap = T_finelow + delta_T_h / (
                 self.coeffs_extrap[k - 1, j] * (1.0 - delta_T_h / delta_T_hk) - 1.0
