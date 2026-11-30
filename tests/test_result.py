@@ -12,6 +12,7 @@ np.set_printoptions(precision=20)
 
 class TestResult:
     atol = 1e-12
+
     @pytest.mark.parametrize(
         "scheme, expected_result, additional_kwargs",
         [
