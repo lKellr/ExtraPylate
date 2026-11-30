@@ -1,10 +1,13 @@
 import numpy as np
 from matplotlib import pyplot as plt
 from numpy.typing import NDArray
+from modules.step_control import StepControllerExtrapKH_HW
 from solvers.Extrapolation_Scheme import EulerExtrapolation
 import logging
 
 logging.basicConfig(level=logging.DEBUG)
+logger_mpb = logging.getLogger("matplotlib")
+logger_mpb.setLevel(logging.INFO)
 
 
 # Brusselator reaction

@@ -25,7 +25,7 @@ def u_fem(x, u_nodes):
 
 # linear problem from FEM heat equation problem (1D, single quadratic element, dirichlet left, Neumann right)
 mass_matrix = 1 / 15 * np.array([[16, 2], [2, 4]])
-stiffness_matrix = 1 / 6 * np.array([[-16, 8], [8, -7]])
+stiffness_matrix = -1 / 6 * np.array([[16, -8], [-8, 7]])
 source_vec = 1 / 3 * np.array([[4], [1]])
 
 

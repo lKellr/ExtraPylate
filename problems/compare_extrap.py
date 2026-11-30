@@ -134,7 +134,7 @@ results["BGS"] = solver_BGS.solve(x0, t_max, k_initial=6)
 
 solver_odex_mass = ModMidpointExtrapolationMass(
     x_dot,
-    mass_matrix=np.eye(2),
+    mass_matrix=np.identity(2),
     table_size=8,
     step_controller=StepControllerExtrapKH_HW(atol=1e-7, rtol=1e-5),
 )

@@ -125,9 +125,13 @@ class TestStepController:
             )
 
     # @pytest.mark.parametrize(
-    #     "contoller, expected_result, additional_kwargs",
+    #     "step_controller, ",
     #     [
-    #         (EulerExtrapolation, np.array([1.5176659044290977, 2.977254903226454]), {"substep_seq": "harmonic"}),
+    #         (
+    #             StepControllerExtrapKH_HW(),
+    #             np.array([1.5176659044290977, 2.977254903226454]),
+    #             {"substep_seq": "harmonic"},
+    #         ),
     #     ],
     # )
     # def test_controller_extrapolation(
@@ -135,23 +139,25 @@ class TestStepController:
     #     step_controller: StepControllerExtrap,
     # ):
     #     step_controller.initialize_scheme(
-    #                 is_symmetric=self.is_symmetric,
-    #                 table_size=self.table_size,
-    #                 substep_seq=self.substep_seq,
-    #                 total_feval_cost_for_k=total_feval_cost_for_k,
-    #                 local_order_func=self.get_local_order,
-    #             )
+    #         is_symmetric=self.is_symmetric,
+    #         table_size=self.table_size,
+    #         substep_seq=self.substep_seq,
+    #         total_feval_cost_for_k=total_feval_cost_for_k,
+    #         local_order_func=self.get_local_order,
+    #     )
 
     #     self.step_controller.get_initial_stepHW(
-    #             self.ode_fun, x0, t0=t0, p=self.get_local_order(k_target)
-    #         )
+    #         self.ode_fun, x0, t0=t0, p=self.get_local_order(k_target)
+    #     )
     #     step_controller.get_initial_ktarget()
     #     step_controller.norm(step_info["local_error"])
 
-    #     state = step_controller.evaluate_step(error, x_curr, x_pred, k_curr, k_target, allow_early_check)
+    #     state = step_controller.evaluate_step(
+    #         error, x_curr, x_pred, k_curr, k_target, allow_early_check
+    #     )
 
-    #     k_target, next_step_multiplier = (
-    #         self.step_controller.get_next_step_parameters(k_final, k_target, state)
+    #     k_target, next_step_multiplier = self.step_controller.get_next_step_parameters(
+    #         k_final, k_target, state
     #     )
 
     #     assert (result[-1] == expected_result).all(), (

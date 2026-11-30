@@ -12,6 +12,8 @@ from solvers.Extrapolation_Scheme import (
 import logging
 
 logging.basicConfig(level=logging.DEBUG)
+logger_mpb = logging.getLogger("matplotlib")
+logger_mpb.setLevel(logging.INFO)
 
 # van der Pol
 # mu = 5.
