@@ -306,38 +306,81 @@ class TestResult:
             f"erroneous {'non-' if divergence_expected else ''}divergence"
         )
 
-    # # @pytest.mark.parametrize(
-    #     "solver, expected_result, additional_kwargs",
-    #     [
-    #         (EulerExtrapolation, np.array([1.5176659044290977, 2.977254903226454]), {}),
-    #         (ModMidpointExtrapolationRational, np.array([1.5176659044290977, 2.977254903226454]), {}),
-    #     ],
-    # )
-    # def test_extrap_scheme_Brusselator(
-    #     self,
-    #     solver: Callable,
-    #     expected_result: NDArray[np.floating],
-    #     additional_kwargs: dict,
-    # ):
-    #     def x_dot(t: float, x: NDArray[np.floating]):
-    #         return np.array(
-    #             [1.0 + x[0] * x[0] * x[1] - 4 * x[0], 3 * x[0] - x[0] * x[0] * x[1]],
-    #             dtype=x.dtype,
-    #         )
+    @pytest.mark.parametrize(
+        "solver, k_target, substep_seq, expected_result, additional_kwargs",
+        [
+            (
+                EulerExtrapolation,
+                10,
+                "harmonic",
+                np.array([2.427327970109183, 1.5674871317497703]),
+                {},
+            ),
+            (
+                EulerExtrapolation,
+                10,
+                "Romberg",
+                np.array([2.4273477125781437, 1.5674711026449137]),
+                {},
+            ),
+            (
+                EulerExtrapolation,
+                10,
+                "Bulirsch",
+                np.array([2.427347719551603, 1.5674711005218198]),
+                {},
+            ),
+            (
+                ModMidpointExtrapolationRational,
+                10,
+                "Bulirsch_even",
+                np.array([2.427347712588936, 1.567471102635822]),
+                {},
+            ),
+        ],
+    )
+    def test_extrap_process_Brusselator(
+        self,
+        solver: Callable,
+        k_target: int,
+        substep_seq: Literal[
+            "harmonic",
+            "harmonic_even",
+            "Romberg",
+            "Romberg_even",
+            "Bulirsch",
+            "Bulirsch_even",
+            "harmonic2",
+            "fours",
+            "SODEX",
+        ],
+        expected_result: NDArray[np.floating],
+        additional_kwargs: dict,
+    ):
+        def x_dot(t: float, x: NDArray[np.floating]):
+            return np.array(
+                [1.0 + x[0] * x[0] * x[1] - 4 * x[0], 3 * x[0] - x[0] * x[0] * x[1]],
+                dtype=x.dtype,
+            )
 
-    #     x0 = np.array([1.5, 3.0])
+        x0 = np.array([1.5, 3.0])
+        t0 = 0.0
+        t_max = 0.5
 
-    #     solver_extrap = solver(
-    #         ode_fun=x_dot,
-    #         table_size=12,
-    #         step_controller=StepControllerExtrapDummy(),
-    #         substep_seq=substep_seq,
-    #         **additional_kwargs,
-    #     )
+        solver_extrap = solver(
+            ode_fun=x_dot,
+            table_size=12,
+            step_controller=StepControllerExtrapDummy(),
+            substep_seq=substep_seq,
+            **additional_kwargs,
+        )
 
-    #     new_solution, state, k_final, step_info = solver_extrap.extrapolation_step(
-    #         t_curr, x_curr, k_target, step_size, allow_early_check
-    #     )
+        new_solution, state, k_final, step_info = solver_extrap.extrapolation_step(
+            t_curr=t0, x_curr=x0, k_target=k_target, step_size=t_max - t0
+        )
+        assert k_final == k_target, f"wrong k_final {k_final} != {k_target}"
+        assert state == "accepted", f"State = {state}"
+        assert new_solution == pytest.approx(expected_result, abs=self.atol), (
+            f"Unexpected final result with x = {new_solution}, should be {expected_result}, error: {new_solution - expected_result}."
+        )
 
-
-# TODO: another test that checks initial step sizes, allow full order variation
