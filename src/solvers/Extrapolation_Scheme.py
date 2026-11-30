@@ -656,7 +656,6 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
         dtype: DTypeLike = np.double,
     ):
         self.use_smoothing = use_smoothing
-        self.consistency_threshold = consistency_threshold
         super().__init__(
             ode_fun=ode_fun,
             substep_seq=substep_seq,
@@ -666,10 +665,17 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
             dtype=dtype,
         )
         if not self.even_substep_seq:
-            logger.warning("Order reduction due to non-even step sequence")
+            logger.warning("Order reduction due to uneven step sequence.")
         if use_smoothing:
-            assert self.even_substep_seq, "smoothing requires an even sub step sequence"
+            assert self.even_substep_seq, (
+                "smoothing requires an even sub step sequence."
+            )
+
+        # required for consistency checks
         self.norm = self.step_controller.norm
+        self.atol_consistency = 10.0 * np.finfo(self.dtype).eps
+        self.rtol_consistency = consistency_threshold
+
         total_feval_cost_for_k = np.cumsum(
             (self.substep_seq + self.use_smoothing) * 1.0, dtype=self.dtype
         )
@@ -722,10 +728,10 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
                 + ddelta_x_prev
                 + delta_t * self.ode_fun(t_n, x0 + ddelta_x_n)
             )
-            if (
-                self.norm((swaptemp_ddelta_x_n - ddelta_x_n) / x0)
-                > self.consistency_threshold
-            ):
+            tol_consistency = self.atol_consistency + self.rtol_consistency * (
+                ddelta_x_n + x0
+            )
+            if self.norm((swaptemp_ddelta_x_n - ddelta_x_n) / tol_consistency) > 1.0:
                 return ddelta_x_n, True
 
         return ddelta_x_n, False
@@ -761,7 +767,6 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
         dtype: DTypeLike = np.double,
     ):
         self.use_smoothing = use_smoothing
-        self.consistency_threshold = consistency_threshold
         super().__init__(
             ode_fun=ode_fun,
             substep_seq=substep_seq,
@@ -771,10 +776,16 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
             dtype=dtype,
         )
         if not self.even_substep_seq:
-            logger.warning("Order reduction due to non-even step sequence")
+            logger.warning("Order reduction due to uneven step sequence.")
         if use_smoothing:
-            assert self.even_substep_seq, "smoothing requires an even sub step sequence"
+            assert self.even_substep_seq, (
+                "smoothing requires an even sub step sequence."
+            )
+        # required for consistency checks
         self.norm = self.step_controller.norm
+        self.atol_consistency = 10.0 * np.finfo(self.dtype).eps
+        self.rtol_consistency = consistency_threshold
+
         self._init_implicit(
             num_odes=mass_matrix.shape[0],
             require_jacobian=False,
@@ -851,10 +862,10 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
                     check_finite=False,
                 )
             )
-            if (
-                self.norm((swaptemp_ddelta_x_n - ddelta_x_n) / x0)
-                > self.consistency_threshold
-            ):
+            tol_consistency = self.atol_consistency + self.rtol_consistency * (
+                ddelta_x_n + x0
+            )
+            if self.norm((swaptemp_ddelta_x_n - ddelta_x_n) / tol_consistency) > 1.0:
                 return ddelta_x_n, True
 
         return ddelta_x_n, False
@@ -893,7 +904,7 @@ class ModMidpointExtrapolationRational(ModMidpointExtrapolation):
         )
         if use_smoothing:
             assert (self.substep_seq % 2 == 0).all(), (
-                "smoothing requires an even sub step sequence"
+                "smoothing requires an even sub step sequence."
             )
 
         self.coeffs_extrap = np.array(
@@ -1049,7 +1060,6 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
         lu_and_piv = lu_factor(
             self.mass_matrix - delta_t * jac0, overwrite_a=True, check_finite=False
         )
-        tol = self.atol_newton + self.rtol_newton * x0
 
         ddelta_x = np.zeros_like(x0)
         t_n = t0
@@ -1069,23 +1079,24 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
                     ddelta_x.copy()
                 )  # store for stability check
             elif n == 1:  # stability check
+                tol_Newton = self.atol_newton + self.rtol_newton * x0
                 delta_x_1: NDArray[np.floating] = lu_solve(
                     lu_and_piv,
-                    b=rhs - delta_x_0,  # pyright: ignore[reportPossiblyUnboundVariable]
+                    b=rhs - self.mass_matrix @ delta_x_0,  # pyright: ignore[reportPossiblyUnboundVariable]
                     overwrite_b=True,
                     check_finite=False,
                 )
-                conv_rate = (
-                    self.norm(delta_x_1 / tol)
+                theta_Lipschitz = (
+                    self.norm(delta_x_1 / tol_Newton)
                     / max(
                         self.norm(
                             delta_x_0  # pyright: ignore[reportPossiblyUnboundVariable]
-                            / tol
+                            / tol_Newton
                         ),
-                        1.0,  # maximum prevents divergence detection if iteration error is already elow tolerance
+                        1.0,  # maximum prevents divergence detection if iteration error is already below tolerance
                     )
                 )
-                if conv_rate > 1.0:
+                if theta_Lipschitz > 1.0:
                     return ddelta_x, True
         return ddelta_x, False
 
@@ -1127,7 +1138,6 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
         dtype: DTypeLike = np.double,
     ):
         self.use_smoothing = use_smoothing
-        self.consistency_threshold = consistency_threshold
         super().__init__(
             ode_fun=ode_fun,
             substep_seq=substep_seq,
@@ -1140,6 +1150,9 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
         self.norm = self.step_controller.norm
         self.atol_newton = self.step_controller.atol
         self.rtol_newton = self.step_controller.rtol
+        # required for consistency checks
+        self.atol_consistency = 10.0 * np.finfo(self.dtype).eps
+        self.rtol_consistency = consistency_threshold
 
         if num_odes is None:
             assert mass_matrix is not None, (
@@ -1148,7 +1161,7 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
             num_odes = mass_matrix.shape[0]
         if use_smoothing:
             assert (self.substep_seq % 2 == 0).all(), (
-                "smoothing requires an even sub step sequence"
+                "smoothing requires an even sub step sequence."
             )
         self._init_implicit(
             num_odes=num_odes,  # type: ignore
@@ -1196,7 +1209,6 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
         lu_and_piv = lu_factor(
             self.mass_matrix - delta_t * jac0, overwrite_a=True, check_finite=False
         )
-        tol = self.atol_newton + self.rtol_newton * x0
 
         # start with a linearized-implicit euler step
         rhs = delta_t * self.ode_fun(
@@ -1223,15 +1235,16 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
             t_n += delta_t
 
             if n == 1:  # stability check
-                conv_rate = (
+                tol_Newton = self.atol_newton + self.rtol_newton * x0
+                theta_Lipschitz = (
                     0.5
-                    * self.norm((delta_x - delta_x_0) / tol)
-                    / max(self.norm(delta_x_0 / tol), 1.0)
+                    * self.norm((delta_x - delta_x_0) / tol_Newton)
+                    / max(self.norm(delta_x_0 / tol_Newton), 1.0)
                 )
-                if conv_rate > 1.0:
+                if theta_Lipschitz > 1.0:
                     return ddelta_x_n, True
 
-        if self.use_smoothing:  # Gragg's smoothing, requires one additional step before which we save the previous value of x
+        if self.use_smoothing:  # Bader's smoothing, requires one additional step before which we save the previous value of x
             rhs = 2 * (
                 delta_t * self.ode_fun(t_n, x0 + ddelta_x_n)
                 - self.mass_matrix @ delta_x
@@ -1240,7 +1253,10 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
                 lu_and_piv, rhs, overwrite_b=True, check_finite=False
             )  # NOTE: this is not delta_x_final (delta_x_final = delta_x + solve_final)
             ddelta_x_n += 0.5 * solve_final
-            if self.norm(0.5 * solve_final / x0) > self.consistency_threshold:
+            tol_consistency = self.atol_consistency + self.rtol_consistency * (
+                ddelta_x_n + x0
+            )
+            if self.norm(0.5 * solve_final / tol_consistency) > 1.0:
                 return ddelta_x_n, True
 
         return ddelta_x_n, False
