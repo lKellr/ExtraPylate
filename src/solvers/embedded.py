@@ -233,7 +233,9 @@ def RKX4(
     step_controller = StepControllerPI(**step_controller_kwargs)
 
     if h0 is None:
-        h = step_controller.get_initial_stepHW(ode_fun, x0, t0=t0, p=5)
+        h = (
+            100 * step_controller.get_initial_stepHW(ode_fun, x0, t0=t0, p=5)
+        )  # NOTE: correction factor, otherwise the initial step is much too small and RKX will not recover
     else:
         h = h0
 
@@ -289,7 +291,7 @@ def RKX4(
         else:
             t_crit.append(t_pred)
             x_crit.append(x_pred)
-    info["n_feval"] = (len(t) - 1 + len(t_crit)) * 11
+    info["n_feval"] = (len(t) - 1 + len(t_crit)) * (3 + 4 * extrap_step_ratio)
     info["n_restarts"] = len(t_crit)
     info["restarts"] = (t_crit, x_crit)
     return np.array(t), np.array(x), info

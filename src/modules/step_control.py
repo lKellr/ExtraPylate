@@ -157,7 +157,9 @@ class StepControllerPI(StepController):
         self.h_limits = h_limits
 
         self.err_ratio_prev = 1.0
-        self.prev_step_size = float("nan")
+        self.prev_step_size = float(
+            "nan"
+        )  # NOTE: will cause a failure if the first call to evaluate_step is a retry
 
     def evaluate_step(
         self,
@@ -813,7 +815,7 @@ class StepControllerExtrapH(StepControllerExtrap):
 
 
 class StepControllerExtrapK(StepControllerExtrap):
-    """Step size controller with constant step size for extrapolation methods. The order is adapted to fulfill the desired error tolerance. A minimum order can be garanteed by setting a different pre_check_window"""
+    """Step size controller with constant step size for extrapolation methods. The order is adapted to fulfill the desired error tolerance. A minimum order can be guaranteed by setting a different pre_check_window"""
 
     def __init__(
         self,

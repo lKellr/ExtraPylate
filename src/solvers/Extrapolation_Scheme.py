@@ -394,9 +394,10 @@ class ExtrapolationSolver(ABC):
         while current_time < t_max:
             if (
                 current_time + step > t_max
-            ):  # shorten h if we would go further than necessary # TODO: this is inefficient since order selection is suboptimal with trucated step sizes
+            ):  # shorten h if we would go further than necessary
                 step = t_max - current_time
-                allow_early_check = True
+                allow_early_check = True  # order predicted from last step will be suboptimal, allowing early
+                # checking fixes it partially (for a shorter step we will converge earlier than predicted)
             if logger.isEnabledFor(logging.DEBUG):
                 logger.debug(
                     f"Starting step at time {current_time:.3f} of {t_max} with k_target = {k_target}, h = {step:.2E}"
@@ -731,6 +732,7 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
             tol_consistency = self.atol_consistency + self.rtol_consistency * (
                 ddelta_x_n + x0
             )
+
             if self.norm((swaptemp_ddelta_x_n - ddelta_x_n) / tol_consistency) > 1.0:
                 return ddelta_x_n, True
 
@@ -832,7 +834,7 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
         delta_t = (t_max - t0) / n_steps
 
         ddelta_x_prev = np.zeros_like(x0)
-        ddelta_x_n: NDArray[np.floating] = lu_solve(
+        ddelta_x_n = lu_solve(
             self.lu_and_piv_mass,
             delta_t * self.ode_fun(t0, x0),
             overwrite_b=True,
@@ -848,7 +850,6 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
                 check_finite=False,
             )
             ddelta_x_prev = swaptemp_ddelta_x_n
-
             t_n += delta_t
         if self.use_smoothing:
             swaptemp_ddelta_x_n = ddelta_x_n
@@ -907,7 +908,7 @@ class ModMidpointExtrapolationRational(ModMidpointExtrapolation):
                 "smoothing requires an even sub step sequence."
             )
 
-        self.coeffs_extrap = np.array(
+        self.coeffs_Stoer = np.array(
             [
                 [
                     (
@@ -951,10 +952,10 @@ class ModMidpointExtrapolationRational(ModMidpointExtrapolation):
             T_finelow = T_extrap
 
             delta_T_h = T_finelow - T_coarselow
-            delta_T_hk = T_finelow - T_coarselowlow + 1e-12
+            delta_T_hk = T_finelow - T_coarselowlow + 1e-16
 
             T_extrap = T_finelow + delta_T_h / (
-                self.coeffs_extrap[k - 1, j] * (1.0 - delta_T_h / delta_T_hk) - 1.0
+                self.coeffs_Stoer[k - 1, j] * (1.0 - delta_T_h / delta_T_hk) - 1.0
             )
             T_table_k[j] = T_finelow
 
@@ -1227,9 +1228,7 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
                 delta_t * self.ode_fun(t_n, x0 + ddelta_x_n)
                 - self.mass_matrix @ delta_x
             )
-            delta_x += lu_solve(
-                lu_and_piv, rhs, overwrite_b=n != 1, check_finite=False
-            )  # NOTE: i can not overwrite b here because of the convergence check
+            delta_x += lu_solve(lu_and_piv, rhs, overwrite_b=True, check_finite=False)
             ddelta_x_n += delta_x
 
             t_n += delta_t

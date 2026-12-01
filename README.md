@@ -13,7 +13,7 @@ For comparison purposes, there are also python implementations of several standa
 Some helper functions for root finding and Jacobian computation are also available.
 All methods return function, Jacobian and LU computation/evaluation frequencies and other information so that their relative performance can be compared.
 
-Some test problems are supplied. Additionally, there are so scripts to evaluate and compare the different methods
+Some test problems are supplied. Additionally, there are scripts to evaluate and compare the different methods and control streategies. This includes a script to collect work-precision diagrams.
 
 # Examples
 ## work-precision graphs
@@ -26,14 +26,14 @@ $$
 $$
 with $x(t=0) = (1, e)$, $t\_\mathrm{max} = 5$
 
-![work-precision-explicit](plots/work_precision_expl_single.png)
-_single-points for explicit schemes_
-
-![work-precision](plots/work_precision.png)
+![work-precision](plots/work_precision_log.png)
 _work precision graph for benchmark problem_
 
 The superiority of the adaptive schemes becomes very clear. It is also visible that ODEX is quite competitive with the Dormand-Prince method, even more at high precision requirements. DOP853 is however still better.
 EULEX on the other hand exhibits a lower efficiency, even worse than the extrapolated RK scheme.
+
+![work-precision](plots/work_precision_Brusselator.png)
+_another work precision graph for the Brusselator problem_
 
 ## N-body problem simulation
 ![N-body](plots/N-body.gif)

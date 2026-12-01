@@ -110,7 +110,7 @@ for n_steps in N_list:
     )
     errors.append(norm(result[-1] - x_analytic(time[-1])))
     h_mins.append(np.mean(solve_info["h_min"]))
-conv_data["ODEX5_rational_smoothed"] = np.array(errors), np.array(h_mins)
+conv_data["ODEX10_rational_smoothed"] = np.array(errors), np.array(h_mins)
 
 errors = list()
 h_mins = list()
@@ -148,73 +148,73 @@ conv_data["EULEX7_longdouble"] = np.array(errors), np.array(h_mins)
 errors = list()
 h_mins = list()
 for n_steps in N_list:
-    solver_odex3 = ModMidpointExtrapolation(
+    solver_odex4 = ModMidpointExtrapolation(
         ode_fun=x_dot, table_size=8, step_controller=StepControllerExtrapDummy()
     )
-    time, result, solve_info = solver_odex3.solve(
+    time, result, solve_info = solver_odex4.solve(
         x0, t_max, k_initial=1, h_initial=t_max / n_steps
     )
     errors.append(norm(result[-1] - x_analytic(time[-1])))
     h_mins.append(np.mean(solve_info["h_min"]))
-conv_data["ODEX3"] = np.array(errors), np.array(h_mins)
+conv_data["ODEX4"] = np.array(errors), np.array(h_mins)
 
 errors = list()
 h_mins = list()
 for n_steps in N_list:
-    solver_odex3s = ModMidpointExtrapolation(
+    solver_odex4s = ModMidpointExtrapolation(
         ode_fun=x_dot,
         table_size=8,
         step_controller=StepControllerExtrapDummy(),
         use_smoothing=True,
     )
-    time, result, solve_info = solver_odex3s.solve(
+    time, result, solve_info = solver_odex4s.solve(
         x0, t_max, k_initial=1, h_initial=t_max / n_steps
     )
     errors.append(norm(result[-1] - x_analytic(time[-1])))
     h_mins.append(np.mean(solve_info["h_min"]))
-conv_data["ODEX3_smoothed"] = np.array(errors), np.array(h_mins)
+conv_data["ODEX4_smoothed"] = np.array(errors), np.array(h_mins)
 
 errors = list()
 h_mins = list()
 for n_steps in N_list:
-    solver_odex5 = ModMidpointExtrapolation(
+    solver_odex6 = ModMidpointExtrapolation(
         ode_fun=x_dot, table_size=8, step_controller=StepControllerExtrapDummy()
     )
-    time, result, solve_info = solver_odex5.solve(
+    time, result, solve_info = solver_odex6.solve(
         x0, t_max, k_initial=2, h_initial=t_max / n_steps
     )
     errors.append(norm(result[-1] - x_analytic(time[-1])))
     h_mins.append(np.mean(solve_info["h_min"]))
-conv_data["ODEX5"] = np.array(errors), np.array(h_mins)
+conv_data["ODEX6"] = np.array(errors), np.array(h_mins)
 
 errors = list()
 h_mins = list()
 for n_steps in N_list:
-    solver_odex7 = ModMidpointExtrapolation(
+    solver_odex8 = ModMidpointExtrapolation(
         ode_fun=x_dot, table_size=8, step_controller=StepControllerExtrapDummy()
     )
-    time, result, solve_info = solver_odex7.solve(
+    time, result, solve_info = solver_odex8.solve(
         x0, t_max, k_initial=3, h_initial=t_max / n_steps
     )
     errors.append(norm(result[-1] - x_analytic(time[-1])))
     h_mins.append(np.mean(solve_info["h_min"]))
-conv_data["ODEX7"] = np.array(errors), np.array(h_mins)
+conv_data["ODEX8"] = np.array(errors), np.array(h_mins)
 
 errors = list()
 h_mins = list()
 for n_steps in N_list:
-    solver_odex7ld = ModMidpointExtrapolation(
+    solver_odex8ld = ModMidpointExtrapolation(
         ode_fun=x_dot,
         table_size=8,
         step_controller=StepControllerExtrapDummy(),
         dtype=np.longdouble,
     )
-    time, result, solve_info = solver_odex7ld.solve(
+    time, result, solve_info = solver_odex8ld.solve(
         x0.astype(np.longdouble), t_max, k_initial=3, h_initial=t_max / n_steps
     )
     errors.append(norm(result[-1] - x_analytic(time[-1])))
     h_mins.append(np.mean(solve_info["h_min"]))
-conv_data["ODEX7_longdouble"] = np.array(errors), np.array(h_mins)
+conv_data["ODEX8_longdouble"] = np.array(errors), np.array(h_mins)
 
 errors = list()
 h_mins = list()
@@ -347,7 +347,7 @@ for i, (scheme_name, (errors, _)) in enumerate(conv_data.items()):
 
 plt.legend(frameon=False)
 plt.tight_layout()
-# plt.savefig("convergence.png")
+# plt.savefig("plots/convergence.png")
 plt.show()
 
 # plot over minimum h
