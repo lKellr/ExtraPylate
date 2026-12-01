@@ -166,17 +166,17 @@ def x_dot_Duffing(t: float, x: NDArray[np.floating]) -> NDArray[np.floating]:
     )
 
 
-# ode_problem = ODEProblem(
-#     x_dot=x_dot_logproblem,
-#     t_range=(0,5.0),
-#     x0=np.array([1.0, np.e]),
-#     x_analytic=x_analytic_logproblem,
-# )
-ode_problem = ODEProblem.with_numerical_reference_solution(
-    x_dot=x_dot_Duffing,
-    t_range=(0, 8 * np.pi),
-    x0=np.array([1.0, 0]),
+ode_problem = ODEProblem(
+    x_dot=x_dot_logproblem,
+    t_range=(0, 5.0),
+    x0=np.array([1.0, np.e]),
+    x_analytic=x_analytic_logproblem,
 )
+# ode_problem = ODEProblem.with_numerical_reference_solution(
+#     x_dot=x_dot_Duffing,
+#     t_range=(0, 8 * np.pi),
+#     x0=np.array([1.0, 0]),
+# )
 
 precision_list = [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10]
 solver_list = [DP54]
@@ -199,6 +199,14 @@ data["AB_5"] = benchmark_solver_stepsize(
 )
 data["SSPRK3"] = benchmark_solver_stepsize(
     ode_problem, SSPRK3, precision_list[:4], p_expected=3.0, h_initial=1e-1
+)
+data["RK4"] = benchmark_solver_stepsize(
+    ode_problem, RK4, precision_list[:4], p_expected=4.0, h_initial=1e-1
+)
+data["BS32"] = benchmark_solver_controlled(
+    ode_problem,
+    BS32,
+    precision_list,
 )
 data["DP54"] = benchmark_solver_controlled(ode_problem, DP54, precision_list)
 data["RKX4"] = benchmark_solver_controlled(ode_problem, RKX4, precision_list)
@@ -233,7 +241,7 @@ for i, (scheme_name, dat_solver) in enumerate(data.items()):
         color=cmap(i),
     )
 ax.legend(frameon=False)
-# fig.savefig("work_precision.png")
+# fig.savefig("plots/work_precision.png")
 plt.tight_layout()
 plt.show()
 

@@ -908,7 +908,7 @@ class ModMidpointExtrapolationRational(ModMidpointExtrapolation):
                 "smoothing requires an even sub step sequence."
             )
 
-        self.coeffs_extrap = np.array(
+        self.coeffs_Stoer = np.array(
             [
                 [
                     (
@@ -955,7 +955,7 @@ class ModMidpointExtrapolationRational(ModMidpointExtrapolation):
             delta_T_hk = T_finelow - T_coarselowlow + 1e-16
 
             T_extrap = T_finelow + delta_T_h / (
-                self.coeffs_extrap[k - 1, j] * (1.0 - delta_T_h / delta_T_hk) - 1.0
+                self.coeffs_Stoer[k - 1, j] * (1.0 - delta_T_h / delta_T_hk) - 1.0
             )
             T_table_k[j] = T_finelow
 

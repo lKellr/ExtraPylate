@@ -167,18 +167,18 @@ class TestConvergence:
             ]
         )
 
-        x_dot: Callable[[float, NDArray[np.floating]], NDArray[np.floating]] = (
-            lambda t, x: -100.0 * x
-        )
-        jac: Callable[[float, NDArray[np.floating]], NDArray[np.floating]] = (
-            lambda t, x: -100.0
-        )
+        def x_dot(t: float, x: NDArray[np.floating]) -> NDArray[np.floating]:
+            return -100.0 * x
+
+        def jac(t: float, x: NDArray[np.floating]) -> NDArray[np.floating]:
+            return -100.0 * np.ones_like(x)
+
         t_max = 1.0
         x0 = np.array([2.0])
 
-        x_analytic: Callable[[float], NDArray[np.floating]] = lambda t: np.exp(
-            -100.0 * t
-        )
+        def x_analytic(t: float) -> NDArray[np.floating]:
+            return np.exp(-100.0 * t)
+
         errors = np.empty((len(N_list),))
         for i, n_steps in enumerate(N_list):
             time, result, solve_info = scheme(
