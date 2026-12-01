@@ -29,6 +29,55 @@ class ImplicitRelCosts(NamedTuple):
     norm_cost: float = 0.5
 
 
+def get_seq_from_str(seq_name: str, table_size: int):
+    if seq_name == "harmonic":
+        substep_seq = np.array(range(1, table_size + 1), dtype=int)
+    elif seq_name == "harmonic_even":
+        substep_seq = 2 * np.array(range(1, table_size + 1), dtype=int)
+    elif seq_name == "Romberg":
+        substep_seq = np.array([2**i for i in range(table_size)], dtype=int)
+    elif seq_name == "Romberg_even":
+        substep_seq = 2 * np.array([2**i for i in range(table_size)], dtype=int)
+    elif seq_name == "Bulirsch":
+        substep_seq = np.array(
+            [
+                2 ** (k // 2) if k % 2 == 0 else 1.5 * 2 ** (k // 2)
+                for k in range(1, table_size + 1)
+            ],
+            dtype=int,
+        )
+    elif seq_name == "Bulirsch_even":
+        substep_seq = 2 * np.array(
+            [
+                2 ** (k // 2) if k % 2 == 0 else 1.5 * 2 ** (k // 2)
+                for k in range(1, table_size + 1)
+            ],
+            dtype=int,
+        )
+    elif seq_name == "harmonic2":
+        substep_seq = np.array(range(2, table_size + 2), dtype=int)
+    elif (
+        seq_name == "fours"
+    ):  # this sequence would allow for dense output, form Numerical Recipes
+        substep_seq = np.array(range(2, 4 * table_size, 4), dtype=int)
+    elif seq_name == "SODEX":
+        # according to Bader&Deulfhard1983, the ratio of subsequent entries must be greater
+        # than 7/5 (empirical value) and they should all be even (+ a stronger restriction n_i = 2*(2*i+1))
+        alpha = 5 / 7
+        n_list = [2]
+        j = 1
+        while len(n_list) < table_size:
+            candidate = 4 * j + 2
+            if n_list[-1] / candidate <= alpha:
+                n_list.append(candidate)
+            j += 1
+        substep_seq = np.array(object=n_list, dtype=int)
+    else:
+        raise ValueError(f"step sequence of type {seq_name} is not available.")
+
+    return substep_seq
+
+
 class ExtrapolationSolver(ABC):
     """
     Base class from which concrete extrapolation schemes can be implemented by providing a suitable base scheme.
@@ -65,55 +114,17 @@ class ExtrapolationSolver(ABC):
         step_controller: StepControllerExtrap | None = None,
         dtype: DTypeLike = np.double,
     ):
-        if hasattr(substep_seq, "__len__") and all(
-            isinstance(item, int) for item in substep_seq
+        if isinstance(substep_seq, str):
+            substep_seq = get_seq_from_str(substep_seq, table_size)
+        elif hasattr(substep_seq, "__len__") and all(
+            isinstance(item, int) or isinstance(item, np.integer)
+            for item in substep_seq
         ):
             assert len(substep_seq) >= table_size, (
                 f"substep_sequence must contain at least as many entries as the table size k={table_size}, current size: {len(substep_seq)}"
             )
             substep_seq = np.array(substep_seq, dtype=int)
-        elif substep_seq == "harmonic":
-            substep_seq = np.array(range(1, table_size + 1), dtype=int)
-        elif substep_seq == "harmonic_even":
-            substep_seq = 2 * np.array(range(1, table_size + 1), dtype=int)
-        elif substep_seq == "Romberg":
-            substep_seq = np.array([2**i for i in range(table_size)], dtype=int)
-        elif substep_seq == "Romberg_even":
-            substep_seq = 2 * np.array([2**i for i in range(table_size)], dtype=int)
-        elif substep_seq == "Bulirsch":
-            substep_seq = np.array(
-                [
-                    2 ** (k // 2) if k % 2 == 0 else 1.5 * 2 ** (k // 2)
-                    for k in range(1, table_size + 1)
-                ],
-                dtype=int,
-            )
-        elif substep_seq == "Bulirsch_even":
-            substep_seq = 2 * np.array(
-                [
-                    2 ** (k // 2) if k % 2 == 0 else 1.5 * 2 ** (k // 2)
-                    for k in range(1, table_size + 1)
-                ],
-                dtype=int,
-            )
-        elif substep_seq == "harmonic2":
-            substep_seq = np.array(range(2, table_size + 2), dtype=int)
-        elif (
-            substep_seq == "fours"
-        ):  # this sequence would allow for dense output, form Numerical Recipes
-            substep_seq = np.array(range(2, 4 * table_size, 4), dtype=int)
-        elif substep_seq == "SODEX":
-            # according to Bader&Deulfhard1983, the ratio of subsequent entries must be greater
-            # than 7/5 (empirical value) and they should all be even (+ a stronger restriction n_i = 2*(2*i+1))
-            alpha = 5 / 7
-            n_list = [2]
-            j = 1
-            while len(n_list) < table_size:
-                candidate = 4 * j + 2
-                if n_list[-1] / candidate <= alpha:
-                    n_list.append(candidate)
-                j += 1
-            substep_seq = np.array(n_list, dtype=int)
+
         else:
             raise ValueError(f"step sequence of type {substep_seq} is not available.")
 
@@ -161,7 +172,7 @@ class ExtrapolationSolver(ABC):
             dtype,
         )
         self.n_fevals = np.cumsum(
-            [self._fevals_per_base_solve(n_ss) for n_ss in substep_seq], dtype=int
+            [self._fevals_per_base_solve(n_ss) for n_ss in self.substep_seq], dtype=int
         )  # cached for solve_info
 
         self.impl_base_scheme = False
