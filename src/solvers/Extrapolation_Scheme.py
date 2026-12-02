@@ -676,11 +676,13 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
             step_controller=step_controller,
             dtype=dtype,
         )
-        if not self.even_substep_seq:
-            logger.warning("Order reduction due to uneven step sequence.")
-        if use_smoothing:
-            assert self.even_substep_seq, (
-                "smoothing requires an even sub step sequence."
+
+        if not (self.substep_seq % 2 == 0).all():
+            logger.warning(
+                "Order reduction due to uneven step sequence. Provided orders and control might not work."
+            )
+            assert self.use_smoothing or (self.substep_seq % 2 == 1).all(), (
+                "Step sequence is neither odd, nor uses smoothing. Extrapolation will not be succesfull"
             )
 
         # required for consistency checks
@@ -699,15 +701,8 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
             local_order_func=self.get_local_order,
         )
 
-    @cached_property
-    def even_substep_seq(self) -> bool:
-        return (self.substep_seq % 2 == 0).all()
-
     def get_local_order(self, k: int) -> int:
-        if self.even_substep_seq:
-            return 2 * k + 2
-        else:
-            return 2 * k + 1
+        return 2 * k + 2
 
     def _fevals_per_base_solve(self, n_substeps: int) -> int:
         return n_substeps + self.use_smoothing
@@ -788,12 +783,14 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
             step_controller=step_controller,
             dtype=dtype,
         )
-        if not self.even_substep_seq:
-            logger.warning("Order reduction due to uneven step sequence.")
-        if use_smoothing:
-            assert self.even_substep_seq, (
-                "smoothing requires an even sub step sequence."
+        if not (self.substep_seq % 2 == 0).all():
+            logger.warning(
+                "Order reduction due to uneven step sequence. Provided orders and control might not work."
             )
+            assert self.use_smoothing or (self.substep_seq % 2 == 1).all(), (
+                "Step sequence is neither odd, nor uses smoothing. Extrapolation will not be succesfull"
+            )
+
         # required for consistency checks
         self.norm = self.step_controller.norm
         self.atol_consistency = 10.0 * np.finfo(self.dtype).eps
@@ -820,15 +817,8 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
 
         self.lu_and_piv_mass = lu_factor(mass_matrix)
 
-    @cached_property
-    def even_substep_seq(self) -> bool:
-        return (self.substep_seq % 2 == 0).all()
-
     def get_local_order(self, k: int) -> int:
-        if self.even_substep_seq:
-            return 2 * k + 2
-        else:
-            return 2 * k + 1
+        return 2 * k + 2
 
     def _fevals_per_base_solve(self, n_substeps: int) -> int:
         return n_substeps + self.use_smoothing
