@@ -728,6 +728,7 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
 
         # required for consistency checks
         self.norm = self.tolerance_manager.norm
+
         self.atol_consistency = 10.0 * np.finfo(self.dtype).eps
         self.rtol_consistency = consistency_threshold
 
@@ -776,10 +777,10 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
                 + ddelta_x_prev
                 + delta_t * self.ode_fun(t_n, x0 + ddelta_x_n)
             )
+
             tol_consistency = self.atol_consistency + self.rtol_consistency * (
                 ddelta_x_n + x0
             )
-
             if self.norm((swaptemp_ddelta_x_n - ddelta_x_n) / tol_consistency) > 1.0:
                 return ddelta_x_n, True
 
@@ -912,6 +913,7 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
                     check_finite=False,
                 )
             )
+
             tol_consistency = self.atol_consistency + self.rtol_consistency * (
                 ddelta_x_n + x0
             )
@@ -1323,6 +1325,7 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
                 lu_and_piv, rhs, overwrite_b=True, check_finite=False
             )  # NOTE: this is not delta_x_final (delta_x_final = delta_x + solve_final)
             ddelta_x_n += 0.5 * solve_final
+
             tol_consistency = self.atol_consistency + self.rtol_consistency * (
                 ddelta_x_n + x0
             )

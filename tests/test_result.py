@@ -376,7 +376,7 @@ class TestResult:
         )
 
         new_solution, state, k_final, step_info = solver_extrap.extrapolation_step(
-            t_curr=t0, x_curr=x0, k_target=k_target, step_size=t_max - t0
+            t_curr=t0, x_curr=x0, k_target=k_target, step_size=t_max - t0, x_ref0=x0
         )
         assert state == "accepted", f"State = {state}"
         assert k_final == k_target, f"wrong k_final {k_final} != {k_target}"
@@ -424,9 +424,9 @@ class TestResult:
         assert len(time) == len(result), "length of time and results do not match"
         assert solve_info["local_orders"] == [6] + [solver_extrap.table_size + 1] * (
             n_steps - 2
-        ) + [6], (
+        ) + [5], (
             "wrong k selected"
         )  # first step and last steps allows ideal order selection. In between we use k = table_size-1
         assert result[-1] == pytest.approx(
-            np.array([1.9687306510183473, 1.3872252671146696]), abs=self.atol
+            np.array([1.9687275573315615, 1.3872261923327156]), abs=self.atol
         ), "unexpected final result"

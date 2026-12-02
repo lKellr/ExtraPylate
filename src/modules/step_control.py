@@ -57,7 +57,10 @@ class StepControllerPI:
         self,
         control_params: ControllerPIParams,
         control_params_rejected: ControllerPIParams,
-        safety_tol: float = 0.9,  # is just a modifier for tolerance (after scaling by PI parameters)
+        safety_step: float = 0.9,  # safety factor for the step size
+        safety_tol: float = (
+            1.0  # safety factor for the tolerance, this is scaled by the scheme order to produce a step size, common values 0.25 or 0.38 (Hairer & Wanner)
+        ),
         step_rejection_limit: float = 1.2,
         s_deadzone: tuple[float, float] = (
             1.0,
@@ -71,7 +74,9 @@ class StepControllerPI:
         self.control_params_accepted = control_params
         self.control_params_rejected = control_params_rejected
 
+        self.safety_step = safety_step
         self.safety_tol = safety_tol
+
         self.step_rejection_limit = step_rejection_limit
         self.s_deadzone = s_deadzone
         self.h_limits = h_limits
@@ -85,7 +90,6 @@ class StepControllerPI:
         tried_step_size: float,
         error_ratio: float,
     ) -> tuple[float, bool]:
-        # TODO: how to apply safety tol?
         accepted: bool = (
             error_ratio <= self.step_rejection_limit
             or tried_step_size <= self.h_limits[0]
@@ -103,7 +107,9 @@ class StepControllerPI:
                     + (" with retry correction" if self.is_retry else "")
                 )
             step_fac = self.safety_step * StepControllerPI.get_step_PI(
-                error_ratio, self.error_ratio_prev, self.control_params_accepted
+                self.safety_tol * error_ratio,
+                self.error_ratio_prev,
+                self.control_params_accepted,
             )
             # correction if the previous step has been rejected: multiply by ratio of tried step to last succesful step (Gustafsson1991)
             if self.is_retry:
@@ -119,7 +125,9 @@ class StepControllerPI:
                     msg=f"Rejecting step with error {error_ratio}, h = {tried_step_size}"
                 )
             step_fac = self.safety_step * StepControllerPI.get_step_PI(
-                error_ratio, self.error_ratio_prev, self.control_params_rejected
+                self.safety_tol * error_ratio,
+                self.error_ratio_prev,
+                self.control_params_rejected,
             )
             self.is_retry = True
             if np.isnan(
