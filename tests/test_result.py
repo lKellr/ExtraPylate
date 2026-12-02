@@ -376,7 +376,10 @@ class TestResult:
         )
 
         new_solution, state, k_final, step_info = solver_extrap.extrapolation_step(
-            t_curr=t0, x_curr=x0, k_target=k_target, step_size=t_max - t0, x_ref0=x0
+            t_curr=t0,
+            x_curr=x0,
+            k_target=k_target,
+            step_size=t_max - t0,
         )
         assert state == "accepted", f"State = {state}"
         assert k_final == k_target, f"wrong k_final {k_final} != {k_target}"

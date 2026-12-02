@@ -256,7 +256,6 @@ class ExtrapolationSolver(ABC):
         x_curr: NDArray[np.floating],
         k_target: int,
         step_size: float,
-        x_ref0: NDArray[np.floating],
         allow_early_check: bool = False,
     ) -> tuple[NDArray[np.floating], contr_ext_state_type, int, dict[str, Any]]:
         """Performs an extrapolation step of x0 until t + step_size"""
@@ -318,7 +317,7 @@ class ExtrapolationSolver(ABC):
 
             # exit conditions
             error_ratio = self.tolerance_manager.get_scaled_error_norm(
-                error, np.maximum(x_ref0, np.abs(x_pred))
+                error, np.maximum(np.abs(x_curr), np.abs(x_pred))
             )
             state = self.step_controller.evaluate_step(
                 error_ratio,
@@ -371,10 +370,6 @@ class ExtrapolationSolver(ABC):
             local_orders=[],
             h_min=[],
         )
-
-        # preparing a reference value: maximum value encountered in component
-        x_ref = np.maximum(10.0 * np.finfo(self.dtype).eps * np.ones_like(x0), x0)
-
         k_target: int
         step: float
 
@@ -433,7 +428,6 @@ class ExtrapolationSolver(ABC):
                 solution[-1],
                 k_target,
                 step,
-                x_ref,
                 allow_early_check,
             )
             # reset full order variation
@@ -456,7 +450,6 @@ class ExtrapolationSolver(ABC):
                 current_time += step
                 solution.append(new_solution)
                 time.append(current_time)
-                x_ref = np.maximum(x_ref, new_solution)
                 solve_info["local_errors"].append(
                     self.tolerance_manager.norm(step_info["local_error"])
                 )
