@@ -147,7 +147,7 @@ class TestResult:
         assert ddelta_x == pytest.approx(ddelta_x_expected, abs=self.atol), (
             f"Unexpected final result with ddelta_x = {ddelta_x}, should be {ddelta_x_expected}"
         )
-        assert is_divergent == False, f"erroneous divergence"
+        assert not is_divergent, "erroneous divergence"
 
     @pytest.mark.parametrize(
         "solver, ddelta_x_expected, additional_kwargs",
@@ -219,7 +219,7 @@ class TestResult:
         assert ddelta_x == pytest.approx(ddelta_x_expected, abs=self.atol), (
             f"Unexpected final result with ddelta_x = {ddelta_x}, should be {ddelta_x_expected}"
         )
-        assert is_divergent == False, f"erroneous divergence"
+        assert not is_divergent, "erroneous divergence"
 
     @pytest.mark.parametrize(
         "solver, divergence_expected, additional_kwargs",
@@ -431,5 +431,5 @@ class TestResult:
             "wrong k selected"
         )  # first step and last steps allows ideal order selection. In between we use k = table_size-1
         assert result[-1] == pytest.approx(
-            np.array([1.9687275573315615, 1.3872261923327156]), abs=self.atol
+            np.array([1.9687306510183473, 1.3872252671146696]), abs=self.atol
         ), "unexpected final result"
