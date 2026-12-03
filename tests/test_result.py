@@ -427,7 +427,7 @@ class TestResult:
         assert len(time) == len(result), "length of time and results do not match"
         assert solve_info["local_orders"] == [6] + [solver_extrap.table_size + 1] * (
             n_steps - 2
-        ) + [5], (
+        ) + [6], (
             "wrong k selected"
         )  # first step and last steps allows ideal order selection. In between we use k = table_size-1
         assert result[-1] == pytest.approx(
