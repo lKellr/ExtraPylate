@@ -24,4 +24,4 @@
 - only linear order for ModMidpointExtrapolation when using an uneven step sequence. Order should not deteriorate thast fast
 - rational extrapolation seems to be stuck at order 6 maximum (Bulirsch_even and harmonic:even). With Romberg_even, the performance is a bit better. This is not an issue of cancellation errors
 - using smoothing for SODEX changes the (controversial) order from 2*(k+1) to 2*k+1 (the lower of the possible ones!)
-- with numba, 2/3 of time is spent in the base_scheme. The remainder is split equally between 2 extrapoaltiom_step, evaluate_step and fill_extrapoaltion_table
+- with numba, 2/3 of time is spent in the base_scheme. The remainder is split equally between 2 extrapolation_step, evaluate_step and fill_extrapolation_table
