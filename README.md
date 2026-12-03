@@ -43,7 +43,7 @@ _another work precision graph for the Brusselator problem_
 
 ## Convergence of high order schemes and round-off errors 
 ![convergence](plots/convergence_delta.png)
-_Note that the semingly too-igh convergence rate of ODEX5_rational comes from a different step sequence, which refines more quickly than the harmonic one used with the other schemes. When plotted over the subdivided step size $\frac{H}{n_i}$, the convergence rate is as expected_
+_Note that the seemingly too-high convergence rate of ODEX5_rational comes from a different step sequence, which refines more quickly than the harmonic one used with the other schemes. When plotted over the subdivided step size $\frac{H}{n_i}$, the convergence rate is as expected_
 
 At high orders, round-offs in the extrapolation become apparent. The convergence rate plateaus and lower errors can not be reached. One remedy is to use a more accurate floating point representation. With numpy, this can be np.longdouble instead of np.double. This type is more accurante, but it can be 96 bit or 128 bit depending on the platform.
 Also, numpy is not really made to use higher precision numbers. It is difficult to make sure numpy really uses longdouble in all operations and does not quitely cast the arrays to double.
@@ -65,13 +65,13 @@ These implementations are not built for performance. Still, ODEX can be competit
 | ---|---|---|---|
 | EULEX | 1.31 |3313 | 75757 |
 | ODEX | 0.88 | 2844 | 57060 |
-| ODEX (low tolerance) | 1.27 | 2601 | 1079616|
+| ODEX (low tolerance) | 1.27 | 2601 | 109616|
 | DP54-I | 0.74 | 6779| 44821|
 | DP54-PI | 0.87 | 7337| 44017|
 | DP54 (SciPy) | 0.76 | 6651| 49340 |
 | DOP853 (SciPy) | 0.42 | 2409| 30686|
 
-|   | time |
+|   | time (s) |
 |---|---|
 |EULEX | 14.9 |
 |ODEX | 10.8 |
@@ -80,12 +80,11 @@ These implementations are not built for performance. Still, ODEX can be competit
 |DP54-PI | 8.6 |
 |DP54 (SciPy) | 7.8 |
 |DOP853 (SciPy) | 4.9 |
-_without Numba jit, steps and number of function evalations are the same as above_
+_without Numba jit, steps and number of function evaluations are the same as above_
 
 without jitting, the function evaluation for the n-body problem is so expensive (it can't be vectorized) that it dominates the solution process. Solution times are therefore directly proportional to the number of function evaluations.
 
 ![energy conservation](plots/energy_conservation.png)
-_In the same case, ODEX (which is slightly faster than DP54) has much better energy conservation properties_
 
 # Zhabotinsky-Belousov reaction / Oregonator
 $$
