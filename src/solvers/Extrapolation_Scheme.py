@@ -550,9 +550,9 @@ class EulerExtrapolation(ExtrapolationSolver):
         """Forward Euler scheme"""
         delta_t = (t_max - t0) / n_steps
 
-        ddelta_x = np.zeros_like(x0)
-        t_n = t0
-        for _ in range(n_steps):
+        ddelta_x = delta_t * self.ode_fun(t0, x0)
+        t_n = t0 + delta_t
+        for _ in range(1, n_steps):
             ddelta_x += delta_t * self.ode_fun(t_n, x0 + ddelta_x)
             t_n += delta_t
         return ddelta_x, False
@@ -628,9 +628,15 @@ class EulerExtrapolationMass(ExtrapolationSolver):
         """Forward Euler scheme"""
         delta_t = (t_max - t0) / n_steps
 
-        t_n = t0
-        ddelta_x = np.zeros_like(x0)
-        for _ in range(n_steps):
+        ddelta_x = lu_solve(
+            self.lu_and_piv_mass,
+            delta_t * self.ode_fun(t0, x0),
+            overwrite_b=True,
+            check_finite=False,
+        )
+        t_n = t0 + delta_t
+
+        for _ in range(1, n_steps):
             ddelta_x += lu_solve(
                 self.lu_and_piv_mass,
                 delta_t * self.ode_fun(t_n, x0 + ddelta_x),
@@ -1063,10 +1069,14 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
             self.mass_matrix - delta_t * jac0, overwrite_a=True, check_finite=False
         )
 
-        ddelta_x = np.zeros_like(x0)
-        t_n = t0
-        delta_x_0: NDArray[np.floating]
-        for n in range(n_steps):
+        rhs = delta_t * self.ode_fun(
+            t0 + delta_t, x0
+        )  # NOTE: t_n + delta_t modification for non-autonomous ODEs
+        ddelta_x = lu_solve(lu_and_piv, rhs, overwrite_b=True, check_finite=False)
+
+        t_n = t0 + delta_t
+        delta_x_0 = ddelta_x.copy()  # store for stability check
+        for n in range(1, n_steps):
             rhs = delta_t * self.ode_fun(
                 t_n + delta_t, x0 + ddelta_x
             )  # NOTE: t_n + delta_t modification for non-autonomous ODEs
@@ -1076,11 +1086,7 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
 
             t_n += delta_t
 
-            if n == 0:
-                delta_x_0: NDArray[np.floating] = (
-                    ddelta_x.copy()
-                )  # store for stability check
-            elif n == 1:  # stability check
+            if n == 1:  # stability check
                 tol_Newton = self.atol_newton + self.rtol_newton * x0
                 delta_x_1: NDArray[np.floating] = lu_solve(
                     lu_and_piv,
