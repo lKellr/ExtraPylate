@@ -2,7 +2,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 from scipy.integrate import solve_ivp
 from modules.helpers import norm_hairer_jit
-from modules.step_control import StepControllerExtrapKH_HW
+from modules.step_control import ControllerPIParams, StepControllerExtrapKH_HW
 from solvers.embedded import DP54
 from solvers.explicit import *
 from solvers.Extrapolation_Scheme import *
@@ -122,7 +122,6 @@ print(
     f"solution took {prof_elapsed:.3f} s for EULEX, {time.size} steps, {solve_info['n_feval']} function evals, dt_ave {t_max / time.size}"
 )
 
-# 0.6 s with numba njit, 1.6 s without
 results["EULEX"] = time, result, solve_info
 
 # ODEX
@@ -163,6 +162,30 @@ print(
 )
 results["ODEX_high"] = time, result, solve_info
 
+# DP54 I-control
+prof_tim_start = perf_counter()
+time, result, solve_info = DP54(
+    x_dot,
+    x0,
+    t_max,
+    h_limits=(1e-16, np.inf),
+    atol=1e-8,
+    rtol=1e-5,
+    control_params=ControllerPIParams(
+        coeff_i=1.0 / 5.0, coeff_p=0.0, s_limits=(0.2, 5.0)
+    ),
+    control_params_rejected=ControllerPIParams(
+        coeff_i=1.0 / 5.0, coeff_p=0.0, s_limits=(0.2, 1.0)
+    ),
+)
+
+prof_elapsed = perf_counter() - prof_tim_start
+print(
+    f"solution took {prof_elapsed:.3f} s for DP54 I-ctrl, {time.size} steps, {solve_info['n_feval']} function evals, dt_ave {t_max / time.size}"
+)
+
+results["DP54-I"] = time, result, solve_info
+
 # DP54
 prof_tim_start = perf_counter()
 with cProfile.Profile() as pr:
@@ -179,10 +202,10 @@ with cProfile.Profile() as pr:
 
 prof_elapsed = perf_counter() - prof_tim_start
 print(
-    f"solution took {prof_elapsed:.3f} s for DP54, {time.size} steps, {solve_info['n_feval']} function evals, dt_ave {t_max / time.size}"
+    f"solution took {prof_elapsed:.3f} s for DP54-PI, {time.size} steps, {solve_info['n_feval']} function evals, dt_ave {t_max / time.size}"
 )
 
-results["DP54"] = time, result, solve_info  # 0.9 s with numba njit, 9.4 s without
+results["DP54-PI"] = time, result, solve_info
 
 # scipy DP54
 prof_tim_start = perf_counter()
@@ -238,7 +261,7 @@ for i, (scheme_name, (time, result, solve_info)) in enumerate(results.items()):
     )
 plt.legend(frameon=False)
 plt.tight_layout()
-# plt.savefig("energy_conservation.png")
+# plt.savefig("plots/energy_conservation.png")
 plt.show()
 
 # orbits

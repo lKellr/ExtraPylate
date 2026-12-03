@@ -58,26 +58,28 @@ Fukushima, T. (1996). "Reduction of round-off errors in the extrapolation method
 
 # Performance on the N-body problem
 _N-Body case simulated until T=100 yrs, tolerance settings atol=1e-8, rtol=1e-5_
-These implementations are not built for performance. Still, ODEX can be competitive with the standard Dormand-Princee solver at low tolerances. However then, one should really use DOP853, which is much faster than both
+These implementations are not built for performance. Still, ODEX can be competitive with the standard Dormand-Prince solver at low tolerances. However, then one should really use DOP853, which is much faster than both.
 
 
 |    | time (s) | steps | f evals | 
 | ---|---|---|---|
-| EULEX | 3.3 |4980 | 118710 |
-| ODEX | 0.8 | 1906 | 57892 |
-| ODEX (low tolerance) | 1.3 | 1933 | 107912 |
-| DP54 | 0.9 | 6739| 47041|
-| DP54 (SciPy) | 0.8 | 6651| 49340 |
-| DOP853 (SciPy) | 0.5 | 2409| 30686|
+| EULEX | 1.31 |3313 | 75757 |
+| ODEX | 0.88 | 2844 | 57060 |
+| ODEX (low tolerance) | 1.27 | 2601 | 1079616|
+| DP54-I | 0.74 | 6779| 44821|
+| DP54-PI | 0.87 | 7337| 44017|
+| DP54 (SciPy) | 0.76 | 6651| 49340 |
+| DOP853 (SciPy) | 0.42 | 2409| 30686|
 
 |   | time |
 |---|---|
-|EULEX | 22.0 |
-|ODEX | 8.7 |
-|ODEX (low tolerance) | 16.9 |
-|DP54 | 7.7 |
-|DP54 (SciPy) | 8.0 |
-|DOP853 (SciPy) | 4.7 |
+|EULEX | 14.9 |
+|ODEX | 10.8 |
+|ODEX (low tolerance) | 16.7 |
+|DP54-I | 7.0 |
+|DP54-PI | 8.6 |
+|DP54 (SciPy) | 7.8 |
+|DOP853 (SciPy) | 4.9 |
 _without Numba jit, steps and number of function evalations are the same as above_
 
 without jitting, the function evaluation for the n-body problem is so expensive (it can't be vectorized) that it dominates the solution process. Solution times are therefore directly proportional to the number of function evaluations.
@@ -107,10 +109,10 @@ or just the phase space behavior of the first two components
 
 |    | time (s) | steps | f evals | Jacobian evals | LU decompositions |
 | ---|---|---|---|---|---|
-|SEULEX |  0.24 | 155 | 4340 | 182 | 978 |
-|SODEX | 0.14 | 81 | 2986 | 98 | 359 |
-| SciPy BDF | 0.15 | 722 | 2198 | 87 | 202 |
-| SciPy Radau | 0.20 | 449 | 4371 | 180 | 522 |
+|SEULEX |  0.26 | 219 | 4407 | 261 | 1119 |
+|SODEX | 0.14 | 78 | 3082 | 98 | 371 |
+| SciPy BDF | 0.14 | 722 | 2198 | 87 | 202 |
+| SciPy Radau | 0.176 | 449 | 4371 | 180 | 522 |
 _Note that the times are not really representative. Even for comparison purposes, the simulations are a bit too short. Also, the systems that are LU-decomposed are different for the different schemes_
 
 Both in the plots and in the results, the high order capability of the extrapolation schemes is apparent: the steps taken are about 5-10 times larger than those of the other schemes. While, the solution the output points is just as accurate as with the other schemes, the plots look bad due to the linear interpolation between points which are wide apart. So unless one is only interested in the solution at $t_\mathrm{max}$, the extrapolation schemes would require dense outpout by way of an interpolation polynomial which is generated during the solution procedure. This is currently not implemented.

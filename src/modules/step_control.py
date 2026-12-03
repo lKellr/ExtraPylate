@@ -217,7 +217,7 @@ class StepControllerPI(StepController):
             next_step_size = tried_step_size
         else:
             next_step_size = clip(
-                self.safety_step * tried_step_size * step_fac,
+                tried_step_size * step_fac,
                 self.h_limits[0],
                 self.h_limits[1],
             )
