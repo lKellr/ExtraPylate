@@ -1,5 +1,6 @@
 import numpy as np
 from numpy.typing import NDArray
+from modules.tolerance import ToleranceCalculator
 import pytest
 from modules.step_control import *
 
@@ -20,7 +21,7 @@ class TestStepController:
             (7, 1e-6, 1e-4, 0.15065230667916552, 0.16175513600058486),
         ],
     )
-    def test_controller_PI_initial(
+    def test_tol_calc_initial(
         self,
         p: int,
         atol: float,
@@ -28,13 +29,7 @@ class TestStepController:
         h_Fhty_expected: float,
         h_HW_expected: float,
     ):
-        step_controller = StepControllerPI(
-            get_default_PI_parameters(p),
-            get_default_PI_parameters_rejected(p),
-            atol,
-            rtol,
-            norm=norm_hairer,
-        )
+        tol_calc = ToleranceCalculator(atol=atol, rtol=rtol)
 
         # Brusselator
         def ode_fun(t: float, x: NDArray[np.floating]):
@@ -45,8 +40,8 @@ class TestStepController:
 
         x0 = np.array([1.5, 3.0])
 
-        h_Fhty = step_controller.get_initial_stepFhty(ode_fun, x0, 2.0, p, t0=0.5)
-        h_HW = step_controller.get_initial_stepHW(ode_fun, x0, p, t0=0.5)
+        h_Fhty = tol_calc.get_initial_stepFhty(ode_fun, x0, 2.0, p, t0=0.5)
+        h_HW = tol_calc.get_initial_stepHW(ode_fun, x0, p, t0=0.5)
         assert h_Fhty == h_Fhty_expected, (
             f"Unexpected initial steo size for Flaherty method h_Fhty = {h_Fhty}, should be {h_Fhty_expected}."
         )
@@ -91,11 +86,8 @@ class TestStepController:
         accepted_expected: bool,
     ):
         step_controller = StepControllerPI(
-            get_default_PI_parameters(p),
-            get_default_PI_parameters_rejected(p),
-            atol=1.0,
-            rtol=0.0,
-            norm=norm_hairer,
+            StepControllerPI.get_default_PI_parameters(p),
+            StepControllerPI.get_default_PI_parameters_rejected(p),
             safety_step=1.0,
             safety_tol=1.0,
             step_rejection_limit=1.2,
@@ -103,14 +95,13 @@ class TestStepController:
             h_limits=(1e-3, 1e2),
         )
         step_controller.is_retry = is_retry
-        step_controller.err_ratio_prev = error_ratio_prev
+        step_controller.error_ratio_prev = error_ratio_prev
         step_controller.prev_step_size = 1.0
 
         # test step sizes during integration
         next_step_size, accepted = step_controller.evaluate_step(
             tried_step_size=1.0,
-            error=np.ones((1,)) * error_ratio,
-            x_ref=np.zeros((1,)),
+            error_ratio=error_ratio,
         )
 
         assert next_step_size == next_step_size_expected, (

@@ -147,7 +147,7 @@ class TestResult:
         assert ddelta_x == pytest.approx(ddelta_x_expected, abs=self.atol), (
             f"Unexpected final result with ddelta_x = {ddelta_x}, should be {ddelta_x_expected}"
         )
-        assert is_divergent == False, f"erroneous divergence"
+        assert not is_divergent, "erroneous divergence"
 
     @pytest.mark.parametrize(
         "solver, ddelta_x_expected, additional_kwargs",
@@ -219,7 +219,7 @@ class TestResult:
         assert ddelta_x == pytest.approx(ddelta_x_expected, abs=self.atol), (
             f"Unexpected final result with ddelta_x = {ddelta_x}, should be {ddelta_x_expected}"
         )
-        assert is_divergent == False, f"erroneous divergence"
+        assert not is_divergent, "erroneous divergence"
 
     @pytest.mark.parametrize(
         "solver, divergence_expected, additional_kwargs",
@@ -376,7 +376,10 @@ class TestResult:
         )
 
         new_solution, state, k_final, step_info = solver_extrap.extrapolation_step(
-            t_curr=t0, x_curr=x0, k_target=k_target, step_size=t_max - t0
+            t_curr=t0,
+            x_curr=x0,
+            k_target=k_target,
+            step_size=t_max - t0,
         )
         assert state == "accepted", f"State = {state}"
         assert k_final == k_target, f"wrong k_final {k_final} != {k_target}"

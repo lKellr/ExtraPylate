@@ -2,7 +2,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 from numpy.typing import NDArray
 
-from modules.step_control import StepControllerExtrapKH_HW
+from modules.tolerance import ToleranceCalculator
 from solvers.embedded import *
 from solvers.explicit import *
 from solvers.Extrapolation_Scheme import EulerExtrapolation
@@ -36,7 +36,15 @@ def x_analytic(t: float) -> NDArray[np.floating]:
 
 
 results = dict()
-results["BS32"] = BS32(x_dot, x0, t_max, atol=1e-5, rtol=1e-3)
+results["BS32"] = BS32(
+    x_dot,
+    x0,
+    t_max,
+    tol_calc=ToleranceCalculator(
+        atol=1e-5,
+        rtol=1e-3,
+    ),
+)
 h = t_max / len(
     results["BS32"][0]
 )  # use the same number of steps as the adaptive scheme to show its advantages
@@ -55,21 +63,25 @@ results["DP54"] = DP54(
     x0,
     t_max,
     h_limits=(1e-16, np.inf),
-    atol=1e-5,
-    rtol=1e-3,
+    tol_calc=ToleranceCalculator(
+        atol=1e-5,
+        rtol=1e-3,
+    ),
 )
 results["RKX4"] = RKX4(
     x_dot,
     x0,
     t_max,
     h_limits=(1e-16, np.inf),
-    atol=1e-5,
-    rtol=1e-3,
+    tol_calc=ToleranceCalculator(
+        atol=1e-5,
+        rtol=1e-3,
+    ),
 )
 results["RK4"] = RK4(x_dot, x0, t_max, t_max / len(results["DP54"][0]))
 
 solver_eulex = EulerExtrapolation(
-    x_dot, table_size=8, step_controller=StepControllerExtrapKH_HW(atol=1e-5, rtol=1e-3)
+    x_dot, table_size=8, tol_calc=ToleranceCalculator(atol=1e-5, rtol=1e-3)
 )
 results["EULEX"] = solver_eulex.solve(x0, t_max)
 

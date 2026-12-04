@@ -1,9 +1,11 @@
 from typing import Callable, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
+from modules.tolerance import ToleranceCalculator
 from scipy.integrate import solve_ivp
 from solvers.embedded import DP54
 from modules.helpers import norm_hairer
+
 
 class ODEProblem(NamedTuple):
     x_dot: Callable[[float, NDArray[np.floating]], NDArray[np.floating]]
@@ -55,11 +57,14 @@ def find_local_errors(
             t0=t[ix_time],
             t_max=t[ix_time + 1],
             h_limits=(1e-20, np.inf),
-            atol=1e-16,
-            rtol=1e-9,
+            tol_calc=ToleranceCalculator(
+                atol=1e-16,
+                rtol=1e-9,
+            ),
         )
         err_loc[ix_time + 1] = norm(x_computed[ix_time + 1] - x_analytic[-1])
     return err_loc
+
 
 def create_reference_solution(
     ode_problem: ODEProblem,

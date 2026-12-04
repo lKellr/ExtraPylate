@@ -70,7 +70,7 @@ def x_analytic(t):
 
 results = dict()
 h = 1e-2
-# results["BS32"] = BS32(x_dot, x0, t_max, atol=1e-5, rtol=1e-3)
+# results["BS32"] = BS32(x_dot, x0, t_max,tol_calc=ToleranceCalculator(atol=1e-5,rtol=1e-3))
 results["BackwardsEuler"] = Backwards_Euler(x_dot, x0, t_max, h)
 results["AM3"] = AM_k(x_dot, x0, t_max, h, k=3)
 results["PECE"] = PECE(x_dot, x0, t_max, h)

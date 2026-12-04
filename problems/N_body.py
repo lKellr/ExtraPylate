@@ -1,7 +1,6 @@
 import numpy as np
 from matplotlib import pyplot as plt
 import matplotlib.animation as animation
-from modules.step_control import StepControllerExtrapKH_HW
 from solvers.embedded import DP54
 from solvers.explicit import *
 from solvers.Extrapolation_Scheme import *
@@ -82,7 +81,7 @@ prof_tim_start = perf_counter()
 solver_eulex = EulerExtrapolation(
     x_dot,
     table_size=12,
-    step_controller=StepControllerExtrapKH_HW(atol=1e-6, rtol=1e-4),
+    tol_calc=ToleranceCalculator(atol=1e-6, rtol=1e-4),
 )
 time, result, solve_info = solver_eulex.solve(x0, t_max)
 
@@ -93,7 +92,14 @@ print(f"solution took {prof_elapsed:.3f} s for EULEX")
 # DP54
 prof_tim_start = perf_counter()
 time, result, solve_info = DP54(
-    x_dot, x0, t_max, h_limits=(1e-16, np.inf), atol=1e-6, rtol=1e-4
+    x_dot,
+    x0,
+    t_max,
+    h_limits=(1e-16, np.inf),
+    tol_calc=ToleranceCalculator(
+        atol=1e-6,
+        rtol=1e-4,
+    ),
 )
 prof_elapsed = perf_counter() - prof_tim_start
 print(f"solution took {prof_elapsed:.3f} s for DP54")

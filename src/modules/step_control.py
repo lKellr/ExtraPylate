@@ -5,7 +5,7 @@ from typing import Callable, Literal, NamedTuple
 import numpy as np
 from numpy.typing import DTypeLike, NDArray
 
-from modules.helpers import clip, norm_hairer
+from modules.helpers import clip
 
 logger = logging.getLogger(__name__)
 
@@ -28,110 +28,36 @@ class ControllerPIParams(NamedTuple):
         return self.coeff_p
 
 
-def get_default_PI_parameters(p: int) -> ControllerPIParams:
-    return ControllerPIParams(coeff_i=0.3 / p, coeff_p=0.4 / p, s_limits=(0.2, 5.0))
-
-
-def get_default_PI_parameters_rejected(p: int) -> ControllerPIParams:
-    return ControllerPIParams(coeff_i=1.0 / p, coeff_p=0.0, s_limits=(0.2, 1.0))
-
-
-def get_step_PI(
-    err_ratio: float, err_ratio_last: float, control_params: ControllerPIParams
-) -> float:
-    if err_ratio == 0:
-        return control_params.s_limits[1]
-    else:
-        return clip(
-            (1.0 / err_ratio) ** control_params.alpha
-            * err_ratio_last**control_params.beta,
-            control_params.s_limits[0],
-            control_params.s_limits[1],
-        )
-
-
-class StepController(ABC):
-    def __init__(
-        self,
-        atol: float | NDArray[np.floating],
-        rtol: float | NDArray[np.floating],
-        norm: Callable[[NDArray[np.floating]], np.floating],
-    ):
-        self.atol = atol
-        self.rtol = rtol
-        self.norm = norm
-        self.is_retry = False
-
-    def get_initial_stepFhty(
-        self,
-        ode_fun: Callable[[float, NDArray[np.floating]], NDArray[np.floating]],
-        x0: NDArray[np.floating],
-        t_max: float,
-        p: int,
-        t0: float = 0.0,
-    ) -> float:
-        """From the Flaherty lecture notes"""
-        tol = self.atol + self.rtol * np.abs(x0)
-
-        step_size0 = (
-            self.norm(tol) / (1 / (t_max - t0) ** p + self.norm(ode_fun(t0, x0)) ** p)
-        ) ** (1 / p)
-        return step_size0
-
-    def get_initial_stepHW(
-        self,
-        ode_fun: Callable[[float, NDArray[np.floating]], NDArray[np.floating]],
-        x0: NDArray[np.floating],
-        p: int,
-        t0: float = 0.0,
-    ) -> float:
-        """From Hairer & Wanner eq. 4.14"""
-        tol = self.atol + self.rtol * np.abs(x0)
-
-        f0 = ode_fun(t0, x0)
-        d0 = self.norm(x0 / tol)
-        d1 = self.norm(f0 / tol)
-
-        h0: float
-        if d0 < 1e-5 or d1 < 1e-5:
-            h0 = 1e-6
-        else:
-            h0 = 0.01 * (d0 / d1)
-
-        x1_Eul = x0 + h0 * f0
-        d2 = (
-            self.norm((ode_fun(t0 + h0, x1_Eul) - f0) / tol) / h0
-        )  # estimate of second derivative
-
-        h1 = (0.01 / max(d1, d2)) ** (1.0 / (p + 1))
-        if max(d1, d2) <= 1e-15:
-            h1 = max(1e-6, h0 * 1e-3)
-
-        return min(100 * h0, h1)
-
-    def get_error_ratio(
-        self,
-        error: NDArray[np.floating],
-        x_ref: NDArray[np.floating],
-    ) -> float:
-        tol = self.atol + self.rtol * x_ref
-        error_ratio = self.norm(error / tol)
-        return error_ratio
-
-
-class StepControllerPI(StepController):
+class StepControllerPI:
     """PI step size controller"""
+
+    @staticmethod
+    def get_default_PI_parameters(p: int) -> ControllerPIParams:
+        return ControllerPIParams(coeff_i=0.3 / p, coeff_p=0.4 / p, s_limits=(0.2, 5.0))
+
+    @staticmethod
+    def get_default_PI_parameters_rejected(p: int) -> ControllerPIParams:
+        return ControllerPIParams(coeff_i=1.0 / p, coeff_p=0.0, s_limits=(0.2, 1.0))
+
+    @staticmethod
+    def get_step_PI(
+        error_ratio: float, error_ratio_last: float, control_params: ControllerPIParams
+    ) -> float:
+        if error_ratio == 0:
+            return control_params.s_limits[1]
+        else:
+            return clip(
+                (1.0 / error_ratio) ** control_params.alpha
+                * error_ratio_last**control_params.beta,
+                control_params.s_limits[0],
+                control_params.s_limits[1],
+            )
 
     def __init__(
         self,
         control_params: ControllerPIParams,
         control_params_rejected: ControllerPIParams,
-        atol: float | NDArray[np.floating] = 10**-5,
-        rtol: float | NDArray[np.floating] = 10**-3,
-        norm: Callable[[NDArray[np.floating]], np.floating] = norm_hairer,
-        safety_step: float = (
-            0.9  # safety factor for the step size
-        ),
+        safety_step: float = 0.9,  # safety factor for the step size
         safety_tol: float = (
             1.0  # safety factor for the tolerance, this is scaled by the scheme order to produce a step size, common values 0.25 or 0.38 (Hairer & Wanner)
         ),
@@ -145,37 +71,32 @@ class StepControllerPI(StepController):
             np.inf,
         ),
     ) -> None:
-        super().__init__(atol, rtol, norm)
-
         self.control_params_accepted = control_params
         self.control_params_rejected = control_params_rejected
 
         self.safety_step = safety_step
         self.safety_tol = safety_tol
+
         self.step_rejection_limit = step_rejection_limit
         self.s_deadzone = s_deadzone
         self.h_limits = h_limits
 
-        self.err_ratio_prev = 1.0
-        self.prev_step_size = float(
-            "nan"
-        )  # NOTE: will cause a failure if the first call to evaluate_step is a retry
+        self.error_ratio_prev = 1.0
+        self.prev_step_size = float("nan")
+        self.is_retry = False
 
     def evaluate_step(
         self,
         tried_step_size: float,
-        error: NDArray[np.floating],
-        x_ref: NDArray[np.floating],
+        error_ratio: float,
     ) -> tuple[float, bool]:
-        err_ratio = self.get_error_ratio(error, x_ref) / self.safety_tol
-
         accepted: bool = (
-            err_ratio <= self.step_rejection_limit
+            error_ratio <= self.step_rejection_limit
             or tried_step_size <= self.h_limits[0]
         )
-        if accepted and err_ratio > self.step_rejection_limit:
+        if accepted and error_ratio > self.step_rejection_limit:
             logger.warning(
-                f"Accepting step with too large error {err_ratio} since further step size decrease from h = {tried_step_size} is not possible."
+                f"Accepting step with too large error {error_ratio} since further step size decrease from h = {tried_step_size} is not possible."
             )
 
         step_fac: float
@@ -185,24 +106,28 @@ class StepControllerPI(StepController):
                     msg="Accepting step"
                     + (" with retry correction" if self.is_retry else "")
                 )
-            step_fac = self.safety_step * get_step_PI(
-                err_ratio, self.err_ratio_prev, self.control_params_accepted
+            step_fac = self.safety_step * StepControllerPI.get_step_PI(
+                self.safety_tol * error_ratio,
+                self.error_ratio_prev,
+                self.control_params_accepted,
             )
             # correction if the previous step has been rejected: multiply by ratio of tried step to last succesful step (Gustafsson1991)
             if self.is_retry:
                 step_fac *= tried_step_size / self.prev_step_size
                 self.is_retry = False
-            self.err_ratio_prev = err_ratio
+            self.error_ratio_prev = error_ratio
             self.prev_step_size = (
                 tried_step_size * step_fac
             )  # NOTE: without deadzone and clipping, this should not be problematic since we use it just for improving rejected estimates
         else:
             if logger.isEnabledFor(logging.DEBUG):
                 logger.debug(
-                    msg=f"Rejecting step with error {err_ratio}, h = {tried_step_size}"
+                    msg=f"Rejecting step with error {error_ratio}, h = {tried_step_size}"
                 )
-            step_fac = self.safety_step * get_step_PI(
-                err_ratio, self.err_ratio_prev, self.control_params_rejected
+            step_fac = self.safety_step * StepControllerPI.get_step_PI(
+                self.safety_tol * error_ratio,
+                self.error_ratio_prev,
+                self.control_params_rejected,
             )
             self.is_retry = True
             if np.isnan(
@@ -225,21 +150,15 @@ class StepControllerPI(StepController):
         return next_step_size, accepted
 
 
-class StepControllerExtrap(StepController, ABC):
+class StepControllerExtrap(ABC):
     def __init__(
         self,
         pre_check_window: int,
-        atol: float | NDArray[np.floating] = 10**-8,
-        rtol: float | NDArray[np.floating] = 10**-5,
-        norm: Callable[[NDArray[np.floating]], np.floating] = norm_hairer,
         safety_step: float = (0.94),
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
     ) -> None:
-        super().__init__(atol, rtol, norm)
-
         self.pre_check_window = pre_check_window
         self.safety_step = safety_step
         self.safety_tol = safety_tol
@@ -248,7 +167,7 @@ class StepControllerExtrap(StepController, ABC):
         self.k_min = -1
         self.k_max = -1
 
-        self.dtype = dtype
+        self.is_retry = False
 
     def initialize_scheme(
         self,
@@ -257,6 +176,7 @@ class StepControllerExtrap(StepController, ABC):
         substep_seq: NDArray[np.integer],
         total_feval_cost_for_k: NDArray[np.floating],
         local_order_func: Callable[[int], int],
+        dtype: DTypeLike,
     ):
         self.is_symmetric = is_symmetric
         self.table_size = table_size
@@ -265,29 +185,20 @@ class StepControllerExtrap(StepController, ABC):
         self.k_max = table_size - 1
 
         self.order_exponents: NDArray[np.floating] = np.array(
-            [1.0 / (local_order_func(k) + 1) for k in range(self.table_size)]
+            [1.0 / (local_order_func(k) + 1) for k in range(self.table_size)],
+            dtype=dtype,
         )
 
-    def get_initial_ktarget(self) -> int:
-        """very rough estimate from numerical recipes, can be motivated for example from Hairer&Wanner II, Fig.4.1"""
-
-        if self.is_symmetric:
-            log_fact = -max(-12.0, np.log10(self.rtol)) * 0.6 + 0.5
-        else:
-            log_fact = -np.log10(self.rtol + self.atol) * 0.6 + 0.5
-        k_target = max(self.k_min, min(self.k_max, int(log_fact)))
-        return k_target
-
-    def _get_step_mult_opt(self, err_ratio_k: float, next_k: int) -> float:
+    def _get_step_mult_opt(self, error_ratio_k: float, next_k: int) -> float:
         """returns the optimal factor by which the step should be multiplied to reach the prescribed tolerance levels"""
         temp_s_limit_descaled = self.s_limits_scaled[0] ** self.order_exponents[next_k]
 
-        if err_ratio_k == 0:
+        if error_ratio_k == 0:
             s_opt = 1 / temp_s_limit_descaled
         else:
             s_opt = (
                 self.safety_step
-                * (self.safety_tol / err_ratio_k) ** self.order_exponents[next_k]
+                * (self.safety_tol / error_ratio_k) ** self.order_exponents[next_k]
             )
             s_opt = clip(
                 s_opt,
@@ -299,8 +210,7 @@ class StepControllerExtrap(StepController, ABC):
     @abstractmethod
     def evaluate_step(
         self,
-        error: NDArray[np.floating],
-        x_ref: NDArray[np.floating],
+        error_ratio: float,
         k_curr: int,
         k_target: int,
         allow_early_check: bool = False,
@@ -359,26 +269,18 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
     def __init__(
         self,
         pre_check_window: int = 1,
-        atol: float | NDArray[np.floating] = 10**-8,
-        rtol: float | NDArray[np.floating] = 10**-5,
-        norm: Callable[[NDArray[np.floating]], np.floating] = norm_hairer,
         safety_step: float = (0.94),
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
         work_order_limits: tuple[float, float] = (0.8, 0.9),
     ) -> None:
         super().__init__(
             pre_check_window,
-            atol,
-            rtol,
-            norm,
             safety_step,
             safety_tol,
             s_limits_scaled,
             step_multiplier_divergence,
-            dtype,
         )
 
         assert 1.0 / work_order_limits[1] > work_order_limits[0], (
@@ -393,6 +295,7 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
         substep_seq: NDArray[np.integer],
         total_feval_cost_for_k: NDArray[np.floating],
         local_order_func: Callable[[int], int],
+        dtype: DTypeLike = np.double,
     ):
         super().initialize_scheme(
             is_symmetric,
@@ -400,6 +303,7 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
             substep_seq,
             total_feval_cost_for_k,
             local_order_func,
+            dtype,
         )
         self.k_min = 2
         self.k_max = table_size - 1  # NOTE: Hairer & Wanner use table_size - 2
@@ -410,15 +314,14 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
                 (substep_seq[k] / substep_seq[0]) ** order_exponent
                 for k in range(1, self.table_size)
             ],
-            dtype=self.dtype,
+            dtype=dtype,
         )  # NOTE: first entry is never used
 
-        self.error_ratios_k = np.empty((table_size - 1,), self.dtype)
+        self.error_ratios_k = np.empty((table_size - 1,), dtype)
 
     def evaluate_step(
         self,
-        error: NDArray[np.floating],
-        x_ref: NDArray[np.floating],
+        error_ratio: float,
         k_curr: int,
         k_target: int,
         allow_early_check: bool = False,
@@ -426,7 +329,6 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
 
         state: contr_ext_state_type = "continue"
 
-        error_ratio: float = self.get_error_ratio(error, x_ref)
         self.error_ratios_k[k_curr - 1] = error_ratio
 
         if (
@@ -561,26 +463,18 @@ class StepControllerExtrapKH_Deuflhard(StepControllerExtrap):
         self,
         pre_check_window: int = 1,
         is_greedy: bool = True,
-        atol: float | NDArray[np.floating] = 10**-8,
-        rtol: float | NDArray[np.floating] = 10**-5,
-        norm: Callable[[NDArray[np.floating]], np.floating] = norm_hairer,
         safety_step: float = (0.94),
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
         work_order_limits: tuple[float, float] = (0.8, 0.9),
     ) -> None:
         super().__init__(
             pre_check_window,
-            atol,
-            rtol,
-            norm,
             safety_step,
             safety_tol,
             s_limits_scaled,
             step_multiplier_divergence,
-            dtype,
         )
         self.is_greedy = is_greedy
         self.work_order_limits = work_order_limits
@@ -716,25 +610,17 @@ class StepControllerExtrapH(StepControllerExtrap):
     def __init__(
         self,
         pre_check_window: int = 0,
-        atol: float | NDArray[np.floating] = 10**-8,
-        rtol: float | NDArray[np.floating] = 10**-5,
-        norm: Callable[[NDArray[np.floating]], np.floating] = norm_hairer,
         safety_step: float = (0.94),
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
     ) -> None:
         super().__init__(
             pre_check_window,
-            atol,
-            rtol,
-            norm,
             safety_step,
             safety_tol,
             s_limits_scaled,
             step_multiplier_divergence,
-            dtype,
         )
         self.error_ratio = np.nan
 
@@ -745,6 +631,7 @@ class StepControllerExtrapH(StepControllerExtrap):
         substep_seq: NDArray[np.integer],
         total_feval_cost_for_k: NDArray[np.floating],
         local_order_func: Callable[[int], int],
+        dtype: DTypeLike = np.double,
     ):
         super().initialize_scheme(
             is_symmetric,
@@ -752,6 +639,7 @@ class StepControllerExtrapH(StepControllerExtrap):
             substep_seq,
             total_feval_cost_for_k,
             local_order_func,
+            dtype,
         )
         order_exponent = 2 if is_symmetric else 1
         self.err_reduction_at_step = np.array(
@@ -759,21 +647,18 @@ class StepControllerExtrapH(StepControllerExtrap):
                 (substep_seq[k] / substep_seq[0]) ** order_exponent
                 for k in range(1, self.table_size)
             ],
-            dtype=self.dtype,
+            dtype=dtype,
         )  # NOTE: first entry is never used
 
     def evaluate_step(
         self,
-        error: NDArray[np.floating],
-        x_ref: NDArray[np.floating],
+        error_ratio: float,
         k_curr: int,
         k_target: int,
         allow_early_check: bool = False,
     ) -> contr_ext_state_type:
 
         state: contr_ext_state_type = "continue"
-
-        error_ratio = self.get_error_ratio(error, x_ref)
 
         if (
             k_curr >= 2
@@ -822,25 +707,17 @@ class StepControllerExtrapK(StepControllerExtrap):
         pre_check_window: int = np.iinfo(
             np.intp
         ).max,  # table_size - 1 would be sufficient
-        atol: float | NDArray[np.floating] = 10**-8,
-        rtol: float | NDArray[np.floating] = 10**-5,
-        norm: Callable[[NDArray[np.floating]], np.floating] = norm_hairer,
         safety_step: float = (0.94),
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
     ) -> None:
         super().__init__(
             pre_check_window,
-            atol,
-            rtol,
-            norm,
             safety_step,
             safety_tol,
             s_limits_scaled,
             step_multiplier_divergence,
-            dtype,
         )
         self.error_ratio = np.nan
 
@@ -851,6 +728,7 @@ class StepControllerExtrapK(StepControllerExtrap):
         substep_seq: NDArray[np.integer],
         total_feval_cost_for_k: NDArray[np.floating],
         local_order_func: Callable[[int], int],
+        dtype: DTypeLike = np.double,
     ):
         super().initialize_scheme(
             is_symmetric,
@@ -858,6 +736,7 @@ class StepControllerExtrapK(StepControllerExtrap):
             substep_seq,
             total_feval_cost_for_k,
             local_order_func,
+            dtype,
         )
         self.k_min = 1
         order_exponent = 2 if is_symmetric else 1
@@ -866,20 +745,17 @@ class StepControllerExtrapK(StepControllerExtrap):
                 (substep_seq[k] / substep_seq[0]) ** order_exponent
                 for k in range(1, self.table_size)
             ],
-            dtype=self.dtype,
+            dtype=dtype,
         )  # NOTE: first entry is never used
 
     def evaluate_step(
         self,
-        error: NDArray[np.floating],
-        x_ref: NDArray[np.floating],
+        error_ratio: float,
         k_curr: int,
         k_target: int,
         allow_early_check: bool = False,
     ) -> contr_ext_state_type:
         state: contr_ext_state_type = "continue"
-
-        error_ratio: float = self.get_error_ratio(error, x_ref)
 
         if (
             k_curr >= 2 and error_ratio >= self.error_ratio
@@ -929,25 +805,17 @@ class StepControllerExtrapDummy(StepControllerExtrap):
 
     def __init__(
         self,
-        atol: float | NDArray[np.floating] = 10**-8,
-        rtol: float | NDArray[np.floating] = 10**-5,
-        norm: Callable[[NDArray[np.floating]], np.floating] = norm_hairer,
         safety_step: float = (0.94),
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
     ) -> None:
         super().__init__(
             0,
-            atol,
-            rtol,
-            norm,
             safety_step,
             safety_tol,
             s_limits_scaled,
             step_multiplier_divergence,
-            dtype,
         )
 
     def initialize_scheme(
@@ -957,6 +825,7 @@ class StepControllerExtrapDummy(StepControllerExtrap):
         substep_seq: NDArray[np.integer],
         total_feval_cost_for_k: NDArray[np.floating],
         local_order_func: Callable[[int], int],
+        dtype: DTypeLike = np.double,
     ):
         super().initialize_scheme(
             is_symmetric,
@@ -964,21 +833,17 @@ class StepControllerExtrapDummy(StepControllerExtrap):
             substep_seq,
             total_feval_cost_for_k,
             local_order_func,
+            dtype,
         )
 
     def evaluate_step(
         self,
-        error: NDArray[np.floating],
-        x_ref: NDArray[np.floating],
+        error_ratio: float,
         k_curr: int,
         k_target: int,
         allow_early_check: bool = False,
     ) -> contr_ext_state_type:
         state: contr_ext_state_type = "continue"
-
-        error_ratio = -1.0
-        if logger.isEnabledFor(logging.DEBUG):
-            error_ratio = self.get_error_ratio(error, x_ref)
 
         if k_curr >= k_target:
             state = "accepted"
@@ -1008,25 +873,17 @@ class StepControllerExtrapBulirsch(StepControllerExtrap):
 
     def __init__(
         self,
-        atol: float | NDArray[np.floating] = 10**-8,
-        rtol: float | NDArray[np.floating] = 10**-5,
-        norm: Callable[[NDArray[np.floating]], np.floating] = norm_hairer,
-        safety_step: float = (0.9),
+        safety_step: float = (0.94),
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
     ) -> None:
         super().__init__(
             0,
-            atol,
-            rtol,
-            norm,
             safety_step,
             safety_tol,
             s_limits_scaled,
             step_multiplier_divergence,
-            dtype,
         )
         self.error_ratio = np.nan
 
@@ -1037,6 +894,7 @@ class StepControllerExtrapBulirsch(StepControllerExtrap):
         substep_seq: NDArray[np.integer],
         total_feval_cost_for_k: NDArray[np.floating],
         local_order_func: Callable[[int], int],
+        dtype: DTypeLike = np.double,
     ):
         super().initialize_scheme(
             is_symmetric,
@@ -1044,20 +902,18 @@ class StepControllerExtrapBulirsch(StepControllerExtrap):
             substep_seq,
             total_feval_cost_for_k,
             local_order_func,
+            dtype,
         )
         self.k_min = 3
 
     def evaluate_step(
         self,
-        error: NDArray[np.floating],
-        x_ref: NDArray[np.floating],
+        error_ratio: float,
         k_curr: int,
         k_target: int,
         allow_early_check: bool = False,
     ) -> contr_ext_state_type:
         state: contr_ext_state_type = "continue"
-
-        error_ratio = self.get_error_ratio(error, x_ref)
 
         if (
             k_curr >= 2
