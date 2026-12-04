@@ -478,7 +478,6 @@ class StepControllerExtrapKH_Deuflhard(StepControllerExtrap):
             safety_tol,
             s_limits_scaled,
             step_multiplier_divergence,
-            dtype,
         )
         self.is_greedy = is_greedy
         self.work_order_limits = work_order_limits
@@ -626,7 +625,6 @@ class StepControllerExtrapH(StepControllerExtrap):
             safety_tol,
             s_limits_scaled,
             step_multiplier_divergence,
-            dtype,
         )
         self.error_ratio = np.nan
 
@@ -725,7 +723,6 @@ class StepControllerExtrapK(StepControllerExtrap):
             safety_tol,
             s_limits_scaled,
             step_multiplier_divergence,
-            dtype,
         )
         self.error_ratio = np.nan
 
@@ -825,7 +822,6 @@ class StepControllerExtrapDummy(StepControllerExtrap):
             safety_tol,
             s_limits_scaled,
             step_multiplier_divergence,
-            dtype,
         )
 
     def initialize_scheme(
@@ -895,7 +891,6 @@ class StepControllerExtrapBulirsch(StepControllerExtrap):
             safety_tol,
             s_limits_scaled,
             step_multiplier_divergence,
-            dtype,
         )
         self.error_ratio = np.nan
 

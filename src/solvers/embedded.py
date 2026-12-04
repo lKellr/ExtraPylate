@@ -2,7 +2,6 @@ import logging
 from typing import Any, Callable
 import numpy as np
 from numpy.typing import NDArray
-from modules.helpers import norm_hairer
 from modules.step_control import StepControllerPI
 from modules.tolerance import ToleranceCalculator
 

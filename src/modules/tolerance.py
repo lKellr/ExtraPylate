@@ -3,7 +3,7 @@ from typing import Callable
 import numpy as np
 from numpy.typing import NDArray
 
-from modules.helpers import clip, norm_hairer
+from modules.helpers import norm_hairer
 
 
 class ToleranceCalculator:
