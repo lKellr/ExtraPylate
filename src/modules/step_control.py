@@ -158,7 +158,6 @@ class StepControllerExtrap(ABC):
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
     ) -> None:
         self.pre_check_window = pre_check_window
         self.safety_step = safety_step
@@ -168,7 +167,6 @@ class StepControllerExtrap(ABC):
         self.k_min = -1
         self.k_max = -1
 
-        self.dtype = dtype
 
         self.is_retry = False
 
@@ -179,6 +177,7 @@ class StepControllerExtrap(ABC):
         substep_seq: NDArray[np.integer],
         total_feval_cost_for_k: NDArray[np.floating],
         local_order_func: Callable[[int], int],
+        dtype: DTypeLike,
     ):
         self.is_symmetric = is_symmetric
         self.table_size = table_size
@@ -187,7 +186,8 @@ class StepControllerExtrap(ABC):
         self.k_max = table_size - 1
 
         self.order_exponents: NDArray[np.floating] = np.array(
-            [1.0 / (local_order_func(k) + 1) for k in range(self.table_size)]
+            [1.0 / (local_order_func(k) + 1) for k in range(self.table_size)],
+            dtype=dtype,
         )
 
     def _get_step_mult_opt(self, error_ratio_k: float, next_k: int) -> float:
@@ -283,7 +283,6 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
             safety_tol,
             s_limits_scaled,
             step_multiplier_divergence,
-            dtype,
         )
 
         assert 1.0 / work_order_limits[1] > work_order_limits[0], (
@@ -298,6 +297,7 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
         substep_seq: NDArray[np.integer],
         total_feval_cost_for_k: NDArray[np.floating],
         local_order_func: Callable[[int], int],
+        dtype: DTypeLike = np.double,
     ):
         super().initialize_scheme(
             is_symmetric,
@@ -305,6 +305,7 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
             substep_seq,
             total_feval_cost_for_k,
             local_order_func,
+            dtype,
         )
         self.k_min = 2
         self.k_max = table_size - 1  # NOTE: Hairer & Wanner use table_size - 2
@@ -315,10 +316,10 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
                 (substep_seq[k] / substep_seq[0]) ** order_exponent
                 for k in range(1, self.table_size)
             ],
-            dtype=self.dtype,
+            dtype=dtype,
         )  # NOTE: first entry is never used
 
-        self.error_ratios_k = np.empty((table_size - 1,), self.dtype)
+        self.error_ratios_k = np.empty((table_size - 1,), dtype)
 
     def evaluate_step(
         self,
@@ -636,6 +637,7 @@ class StepControllerExtrapH(StepControllerExtrap):
         substep_seq: NDArray[np.integer],
         total_feval_cost_for_k: NDArray[np.floating],
         local_order_func: Callable[[int], int],
+        dtype: DTypeLike = np.double,
     ):
         super().initialize_scheme(
             is_symmetric,
@@ -643,6 +645,7 @@ class StepControllerExtrapH(StepControllerExtrap):
             substep_seq,
             total_feval_cost_for_k,
             local_order_func,
+            dtype,
         )
         order_exponent = 2 if is_symmetric else 1
         self.err_reduction_at_step = np.array(
@@ -650,7 +653,7 @@ class StepControllerExtrapH(StepControllerExtrap):
                 (substep_seq[k] / substep_seq[0]) ** order_exponent
                 for k in range(1, self.table_size)
             ],
-            dtype=self.dtype,
+            dtype=dtype,
         )  # NOTE: first entry is never used
 
     def evaluate_step(
@@ -733,6 +736,7 @@ class StepControllerExtrapK(StepControllerExtrap):
         substep_seq: NDArray[np.integer],
         total_feval_cost_for_k: NDArray[np.floating],
         local_order_func: Callable[[int], int],
+        dtype: DTypeLike = np.double,
     ):
         super().initialize_scheme(
             is_symmetric,
@@ -740,6 +744,7 @@ class StepControllerExtrapK(StepControllerExtrap):
             substep_seq,
             total_feval_cost_for_k,
             local_order_func,
+            dtype,
         )
         self.k_min = 1
         order_exponent = 2 if is_symmetric else 1
@@ -748,7 +753,7 @@ class StepControllerExtrapK(StepControllerExtrap):
                 (substep_seq[k] / substep_seq[0]) ** order_exponent
                 for k in range(1, self.table_size)
             ],
-            dtype=self.dtype,
+            dtype=dtype,
         )  # NOTE: first entry is never used
 
     def evaluate_step(
@@ -830,6 +835,7 @@ class StepControllerExtrapDummy(StepControllerExtrap):
         substep_seq: NDArray[np.integer],
         total_feval_cost_for_k: NDArray[np.floating],
         local_order_func: Callable[[int], int],
+        dtype: DTypeLike = np.double,
     ):
         super().initialize_scheme(
             is_symmetric,
@@ -837,6 +843,7 @@ class StepControllerExtrapDummy(StepControllerExtrap):
             substep_seq,
             total_feval_cost_for_k,
             local_order_func,
+            dtype,
         )
 
     def evaluate_step(
@@ -899,6 +906,7 @@ class StepControllerExtrapBulirsch(StepControllerExtrap):
         substep_seq: NDArray[np.integer],
         total_feval_cost_for_k: NDArray[np.floating],
         local_order_func: Callable[[int], int],
+        dtype: DTypeLike = np.double,
     ):
         super().initialize_scheme(
             is_symmetric,
@@ -906,6 +914,7 @@ class StepControllerExtrapBulirsch(StepControllerExtrap):
             substep_seq,
             total_feval_cost_for_k,
             local_order_func,
+            dtype,
         )
         self.k_min = 3
 
