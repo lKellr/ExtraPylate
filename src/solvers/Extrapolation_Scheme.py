@@ -722,7 +722,6 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
 
         # required for consistency checks
         self.norm = self.tol_calc.norm
-
         self.atol_consistency = 10.0 * np.finfo(self.dtype).eps
         self.rtol_consistency = consistency_threshold
 
@@ -1212,6 +1211,7 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
             dtype=dtype,
         )
         # required for consistency checks
+        self.norm = self.tol_calc.norm
         self.atol_consistency = 10.0 * np.finfo(self.dtype).eps
         self.rtol_consistency = consistency_threshold
 
