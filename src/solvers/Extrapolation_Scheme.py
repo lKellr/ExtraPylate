@@ -1139,15 +1139,16 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
             if n == 1:  # stability check
                 delta_x_1: NDArray[np.floating] = lu_solve(
                     lu_and_piv,
-                    b=rhs - self.mass_matrix @ delta_x_0,  # pyright: ignore[reportPossiblyUnboundVariable]
+                    b=rhs - self.mass_matrix @ delta_x_0,
                     overwrite_b=True,
                     check_finite=False,
                 )
                 theta_Lipschitz = (
-                    self.tol_calc.get_scaled_error_norm(delta_x_1)
+                    self.tol_calc.get_scaled_error_norm(delta_x_1, x0)
                     / max(
                         self.tol_calc.get_scaled_error_norm(
-                            delta_x_0  # pyright: ignore[reportPossiblyUnboundVariable]
+                            delta_x_0,
+                            x0,
                         ),
                         1.0,  # maximum prevents divergence detection if iteration error is already below tolerance
                     )
@@ -1296,8 +1297,8 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
             if n == 1:  # stability check
                 theta_Lipschitz = (
                     0.5
-                    * self.tol_calc.get_scaled_error_norm(delta_x - delta_x_0)
-                    / max(self.tol_calc.get_scaled_error_norm(delta_x_0), 1.0)
+                    * self.tol_calc.get_scaled_error_norm(delta_x - delta_x_0, x0)
+                    / max(self.tol_calc.get_scaled_error_norm(delta_x_0, x0), 1.0)
                 )
                 if theta_Lipschitz > 1.0:
                     return ddelta_x_n, True
