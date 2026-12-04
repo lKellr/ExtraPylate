@@ -163,8 +163,7 @@ time, result, solve_info = DP54(
     x0,
     t_max,
     h_limits=(1e-16, np.inf),
-    atol=1e-8,
-    rtol=1e-5,
+    tol_calc=ToleranceCalculator(atol=1e-8, rtol=1e-5),
     control_params=ControllerPIParams(
         coeff_i=1.0 / 5.0, coeff_p=0.0, s_limits=(0.2, 5.0)
     ),
