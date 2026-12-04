@@ -1,6 +1,6 @@
 import numpy as np
 from numpy.typing import NDArray
-from modules.tolerance import ToleranceManager
+from modules.tolerance import ToleranceCalculator
 import pytest
 from modules.step_control import *
 
@@ -21,7 +21,7 @@ class TestStepController:
             (7, 1e-6, 1e-4, 0.15065230667916552, 0.16175513600058486),
         ],
     )
-    def test_tolerance_manager_initial(
+    def test_tol_calc_initial(
         self,
         p: int,
         atol: float,
@@ -29,7 +29,7 @@ class TestStepController:
         h_Fhty_expected: float,
         h_HW_expected: float,
     ):
-        tolerance_manager = ToleranceManager(atol=atol, rtol=rtol)
+        tol_calc = ToleranceCalculator(atol=atol, rtol=rtol)
 
         # Brusselator
         def ode_fun(t: float, x: NDArray[np.floating]):
@@ -40,8 +40,8 @@ class TestStepController:
 
         x0 = np.array([1.5, 3.0])
 
-        h_Fhty = tolerance_manager.get_initial_stepFhty(ode_fun, x0, 2.0, p, t0=0.5)
-        h_HW = tolerance_manager.get_initial_stepHW(ode_fun, x0, p, t0=0.5)
+        h_Fhty = tol_calc.get_initial_stepFhty(ode_fun, x0, 2.0, p, t0=0.5)
+        h_HW = tol_calc.get_initial_stepHW(ode_fun, x0, p, t0=0.5)
         assert h_Fhty == h_Fhty_expected, (
             f"Unexpected initial steo size for Flaherty method h_Fhty = {h_Fhty}, should be {h_Fhty_expected}."
         )

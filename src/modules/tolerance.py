@@ -6,7 +6,7 @@ from numpy.typing import NDArray
 from modules.helpers import clip, norm_hairer
 
 
-class ToleranceManager:
+class ToleranceCalculator:
     def __init__(
         self,
         atol: float | NDArray[np.floating],
@@ -65,13 +65,13 @@ class ToleranceManager:
         return min(100 * h0, h1)
 
     def get_initial_ktarget(self) -> int:
-        """very rough estimate from numerical recipes, can be motivated for example from Hairer&Wanner II, Fig.4.1"""
+        """very rough estimate from numerical recipes, can be motivated for example from Hairer&Wanner I, Fig.4.1. Used for SEULEX."""
 
         log_fact = -np.log10(self.rtol + self.atol) * 0.6 + 0.5
         return int(log_fact)
 
     def get_initial_ktarget_sym(self) -> int:
-        """very rough estimate from numerical recipes, can be motivated for example from Hairer&Wanner II, Fig.4.1"""
+        """very rough estimate from numerical recipes, can be motivated for example from Hairer&Wanner I, Fig.4.1. used for ODEX"""
 
         log_fact = -max(-12.0, np.log10(self.rtol)) * 0.6 + 0.5
         return int(log_fact)

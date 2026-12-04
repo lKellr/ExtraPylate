@@ -18,7 +18,7 @@ from modules.step_control import (
     StepControllerExtrapKH_HW,
     contr_ext_state_type,
 )
-from modules.tolerance import ToleranceManager
+from modules.tolerance import ToleranceCalculator
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +113,7 @@ class ExtrapolationSolver(ABC):
         is_symmetric: bool,
         table_size: int,
         step_controller: StepControllerExtrap,
-        tolerance_manager: ToleranceManager,
+        tol_calc: ToleranceCalculator,
         dtype: DTypeLike = np.double,
     ):
         if isinstance(substep_seq, str):
@@ -180,7 +180,7 @@ class ExtrapolationSolver(ABC):
         self.impl_base_scheme = False
 
         self.step_controller = step_controller
-        self.tolerance_manager = tolerance_manager
+        self.tol_calc = tol_calc
 
         self.ode_fun = ode_fun
 
@@ -316,7 +316,7 @@ class ExtrapolationSolver(ABC):
                 logger.debug(f"Stage reached: {k_curr}, error: {error}")
 
             # exit conditions
-            error_ratio = self.tolerance_manager.get_scaled_error_norm(
+            error_ratio = self.tol_calc.get_scaled_error_norm(
                 error, np.maximum(np.abs(x_curr), np.abs(x_pred))
             )
             state = self.step_controller.evaluate_step(
@@ -375,9 +375,9 @@ class ExtrapolationSolver(ABC):
 
         if k_initial is None:
             k_target_ideal = (
-                self.tolerance_manager.get_initial_ktarget_sym()
+                self.tol_calc.get_initial_ktarget_sym()
                 if self.is_symmetric
-                else self.tolerance_manager.get_initial_ktarget()
+                else self.tol_calc.get_initial_ktarget()
             )
             k_target = max(
                 self.step_controller.k_min,
@@ -387,7 +387,7 @@ class ExtrapolationSolver(ABC):
             k_target = k_initial
 
         if h_initial is None:
-            step = self.tolerance_manager.get_initial_stepHW(
+            step = self.tol_calc.get_initial_stepHW(
                 self.ode_fun, x0, t0=t0, p=self.get_local_order(k_target)
             )
         else:
@@ -451,7 +451,7 @@ class ExtrapolationSolver(ABC):
                 solution.append(new_solution)
                 time.append(current_time)
                 solve_info["local_errors"].append(
-                    self.tolerance_manager.norm(step_info["local_error"])
+                    self.tol_calc.norm(step_info["local_error"])
                 )
                 solve_info["local_orders"].append(step_info["local_order"])
                 solve_info["h_min"].append(step / self.substep_seq[k_final])
@@ -511,7 +511,7 @@ class EulerExtrapolation(ExtrapolationSolver):
         ode_fun: Callable[[float, NDArray[np.floating]], NDArray[np.floating]],
         table_size: int = 10,
         step_controller: StepControllerExtrap | None = None,
-        tolerance_manager: ToleranceManager = ToleranceManager(1e-8, 1e-5),
+        tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         substep_seq: (
             NDArray[np.integer]
             | Literal[
@@ -538,7 +538,7 @@ class EulerExtrapolation(ExtrapolationSolver):
             is_symmetric=False,
             table_size=table_size,
             step_controller=step_controller,
-            tolerance_manager=tolerance_manager,
+            tol_calc=tol_calc,
             dtype=dtype,
         )
         total_feval_cost_for_k = np.cumsum(self.substep_seq * 1.0, dtype=self.dtype)
@@ -548,6 +548,7 @@ class EulerExtrapolation(ExtrapolationSolver):
             substep_seq=self.substep_seq,
             total_feval_cost_for_k=total_feval_cost_for_k,
             local_order_func=self.get_local_order,
+            dtype=dtype,
         )
 
     def get_local_order(self, k: int) -> int:
@@ -583,7 +584,7 @@ class EulerExtrapolationMass(ExtrapolationSolver):
         mass_matrix: NDArray[np.floating],
         table_size: int = 10,
         step_controller: StepControllerExtrap | None = None,
-        tolerance_manager: ToleranceManager = ToleranceManager(1e-8, 1e-5),
+        tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         substep_seq: (
             NDArray[np.integer]
             | Literal[
@@ -612,7 +613,7 @@ class EulerExtrapolationMass(ExtrapolationSolver):
             is_symmetric=False,
             table_size=table_size,
             step_controller=step_controller,
-            tolerance_manager=tolerance_manager,
+            tol_calc=tol_calc,
             dtype=dtype,
         )
         self._init_implicit(
@@ -631,6 +632,7 @@ class EulerExtrapolationMass(ExtrapolationSolver):
             substep_seq=self.substep_seq,
             total_feval_cost_for_k=total_feval_cost_for_k,
             local_order_func=self.get_local_order,
+            dtype=dtype,
         )
 
         self.lu_and_piv_mass = lu_factor(mass_matrix)
@@ -679,7 +681,7 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
         ode_fun: Callable[[float, NDArray[np.floating]], NDArray[np.floating]],
         table_size: int = 10,
         step_controller: StepControllerExtrap | None = None,
-        tolerance_manager: ToleranceManager = ToleranceManager(1e-8, 1e-5),
+        tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         use_smoothing: bool = False,
         consistency_threshold: float = 0.75,
         substep_seq: (
@@ -707,7 +709,7 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
             is_symmetric=True,
             table_size=table_size,
             step_controller=step_controller,
-            tolerance_manager=tolerance_manager,
+            tol_calc=tol_calc,
             dtype=dtype,
         )
 
@@ -720,7 +722,7 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
             )
 
         # required for consistency checks
-        self.norm = self.tolerance_manager.norm
+        self.norm = self.tol_calc.norm
 
         self.atol_consistency = 10.0 * np.finfo(self.dtype).eps
         self.rtol_consistency = consistency_threshold
@@ -734,6 +736,7 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
             substep_seq=self.substep_seq,
             total_feval_cost_for_k=total_feval_cost_for_k,
             local_order_func=self.get_local_order,
+            dtype=dtype,
         )
 
     def get_local_order(self, k: int) -> int:
@@ -793,7 +796,7 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
         mass_matrix: NDArray[np.floating],
         table_size: int = 10,
         step_controller: StepControllerExtrap | None = None,
-        tolerance_manager: ToleranceManager = ToleranceManager(1e-8, 1e-5),
+        tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         use_smoothing: bool = False,
         consistency_threshold: float = 0.75,
         substep_seq: (
@@ -822,7 +825,7 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
             is_symmetric=True,
             table_size=table_size,
             step_controller=step_controller,
-            tolerance_manager=tolerance_manager,
+            tol_calc=tol_calc,
             dtype=dtype,
         )
         if not (self.substep_seq % 2 == 0).all():
@@ -834,7 +837,7 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
             )
 
         # required for consistency checks
-        self.norm = self.tolerance_manager.norm
+        self.norm = self.tol_calc.norm
         self.atol_consistency = 10.0 * np.finfo(self.dtype).eps
         self.rtol_consistency = consistency_threshold
 
@@ -855,6 +858,7 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
             substep_seq=self.substep_seq,
             total_feval_cost_for_k=total_feval_cost_for_k,
             local_order_func=self.get_local_order,
+            dtype=dtype,
         )
 
         self.lu_and_piv_mass = lu_factor(mass_matrix)
@@ -924,7 +928,7 @@ class ModMidpointExtrapolationRational(ModMidpointExtrapolation):
         ode_fun: Callable[[float, NDArray[np.floating]], NDArray[np.floating]],
         table_size: int = 10,
         step_controller: StepControllerExtrap | None = None,
-        tolerance_manager: ToleranceManager = ToleranceManager(1e-8, 1e-5),
+        tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         use_smoothing: bool = True,
         consistency_threshold: float = 0.75,
         substep_seq: (
@@ -948,7 +952,7 @@ class ModMidpointExtrapolationRational(ModMidpointExtrapolation):
             ode_fun=ode_fun,
             table_size=table_size,
             step_controller=step_controller,
-            tolerance_manager=tolerance_manager,
+            tol_calc=tol_calc,
             use_smoothing=use_smoothing,
             consistency_threshold=consistency_threshold,
             substep_seq=substep_seq,
@@ -1026,7 +1030,7 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
             Callable[[float, NDArray[np.floating]], NDArray[np.floating]] | None
         ) = None,
         step_controller: StepControllerExtrap | None = None,
-        tolerance_manager: ToleranceManager = ToleranceManager(1e-8, 1e-5),
+        tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         substep_seq: (
             NDArray[np.integer]
             | Literal[
@@ -1057,14 +1061,9 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
             is_symmetric=False,
             table_size=table_size,
             step_controller=step_controller,
-            tolerance_manager=tolerance_manager,
+            tol_calc=tol_calc,
             dtype=dtype,
         )
-
-        # norm and tolerances for divergence detection
-        self.norm = self.tolerance_manager.norm
-        self.atol_newton = self.tolerance_manager.atol
-        self.rtol_newton = self.tolerance_manager.rtol
 
         if num_odes is None:
             assert mass_matrix is not None, (
@@ -1099,6 +1098,7 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
             substep_seq=self.substep_seq,
             total_feval_cost_for_k=total_feval_cost_for_k,
             local_order_func=self.get_local_order,
+            dtype=dtype,
         )
 
     def get_local_order(self, k: int) -> int:
@@ -1138,7 +1138,6 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
             t_n += delta_t
 
             if n == 1:  # stability check
-                tol_Newton = self.atol_newton + self.rtol_newton * x0
                 delta_x_1: NDArray[np.floating] = lu_solve(
                     lu_and_piv,
                     b=rhs - self.mass_matrix @ delta_x_0,  # pyright: ignore[reportPossiblyUnboundVariable]
@@ -1146,11 +1145,10 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
                     check_finite=False,
                 )
                 theta_Lipschitz = (
-                    self.norm(delta_x_1 / tol_Newton)
+                    self.tol_calc.get_scaled_error_norm(delta_x_1)
                     / max(
-                        self.norm(
+                        self.tol_calc.get_scaled_error_norm(
                             delta_x_0  # pyright: ignore[reportPossiblyUnboundVariable]
-                            / tol_Newton
                         ),
                         1.0,  # maximum prevents divergence detection if iteration error is already below tolerance
                     )
@@ -1175,7 +1173,7 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
             Callable[[float, NDArray[np.floating]], NDArray[np.floating]] | None
         ) = None,
         step_controller: StepControllerExtrap | None = None,
-        tolerance_manager: ToleranceManager = ToleranceManager(1e-8, 1e-5),
+        tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         use_smoothing: bool = False,
         consistency_threshold: float = 0.75,
         substep_seq: (
@@ -1210,13 +1208,9 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
             is_symmetric=True,
             table_size=table_size,
             step_controller=step_controller,
-            tolerance_manager=tolerance_manager,
+            tol_calc=tol_calc,
             dtype=dtype,
         )
-        # norm and tolerances for divergence detection
-        self.norm = self.tolerance_manager.norm
-        self.atol_newton = self.tolerance_manager.atol
-        self.rtol_newton = self.tolerance_manager.rtol
         # required for consistency checks
         self.atol_consistency = 10.0 * np.finfo(self.dtype).eps
         self.rtol_consistency = consistency_threshold
@@ -1255,6 +1249,7 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
             substep_seq=self.substep_seq,
             total_feval_cost_for_k=total_feval_cost_for_k,
             local_order_func=self.get_local_order,
+            dtype=dtype,
         )
 
     def get_local_order(self, k: int) -> int:
@@ -1300,11 +1295,10 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
             t_n += delta_t
 
             if n == 1:  # stability check
-                tol_Newton = self.atol_newton + self.rtol_newton * x0
                 theta_Lipschitz = (
                     0.5
-                    * self.norm((delta_x - delta_x_0) / tol_Newton)
-                    / max(self.norm(delta_x_0 / tol_Newton), 1.0)
+                    * self.tol_calc.get_scaled_error_norm(delta_x - delta_x_0)
+                    / max(self.tol_calc.get_scaled_error_norm(delta_x_0), 1.0)
                 )
                 if theta_Lipschitz > 1.0:
                     return ddelta_x_n, True

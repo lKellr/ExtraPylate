@@ -4,7 +4,7 @@ from numpy.typing import NDArray
 
 from modules.post_processing import find_local_errors
 from modules.step_control import ControllerPIParams
-from modules.tolerance import ToleranceManager
+from modules.tolerance import ToleranceCalculator
 from solvers.embedded import *
 from solvers.explicit import *
 from solvers.Extrapolation_Scheme import EulerExtrapolation, ModMidpointExtrapolation
@@ -39,22 +39,34 @@ def x_analytic(t: float) -> NDArray[np.floating]:
 
 results = dict()
 
-results["BS32"] = BS32(x_dot, x0, t_max, atol=1e-5, rtol=1e-3)
+results["BS32"] = BS32(
+    x_dot,
+    x0,
+    t_max,
+    tol_calc=ToleranceCalculator(
+        atol=1e-5,
+        rtol=1e-3,
+    ),
+)
 results["DP54"] = DP54(
     x_dot,
     x0,
     t_max,
     h_limits=(1e-16, np.inf),
-    atol=1e-5,
-    rtol=1e-3,
+    tol_calc=ToleranceCalculator(
+        atol=1e-5,
+        rtol=1e-3,
+    ),
 )
 results["DP54_I"] = DP54(
     x_dot,
     x0,
     t_max,
     h_limits=(1e-16, np.inf),
-    atol=1e-5,
-    rtol=1e-3,
+    tol_calc=ToleranceCalculator(
+        atol=1e-5,
+        rtol=1e-3,
+    ),
     control_params=ControllerPIParams(
         coeff_i=1.0 / 4.0, coeff_p=0.0, s_limits=(0.2, 5.0)
     ),
@@ -64,16 +76,20 @@ results["RKX4"] = RKX4(
     x0,
     t_max,
     h_limits=(1e-16, np.inf),
-    atol=1e-5,
-    rtol=1e-3,
+    tol_calc=ToleranceCalculator(
+        atol=1e-5,
+        rtol=1e-3,
+    ),
 )
 results["RKX4_3"] = RKX4(
     x_dot,
     x0,
     t_max,
     h_limits=(1e-16, np.inf),
-    atol=1e-5,
-    rtol=1e-3,
+    tol_calc=ToleranceCalculator(
+        atol=1e-5,
+        rtol=1e-3,
+    ),
     extrap_step_ratio=3,
 )
 results["RK4"] = RK4(x_dot, x0, t_max, 0.67 * t_max / len(results["DP54"][0]))
@@ -81,14 +97,14 @@ results["RK4"] = RK4(x_dot, x0, t_max, 0.67 * t_max / len(results["DP54"][0]))
 solver_eulex = EulerExtrapolation(
     x_dot,
     table_size=8,
-    tolerance_manager=ToleranceManager(atol=1e-5, rtol=1e-3),
+    tol_calc=ToleranceCalculator(atol=1e-5, rtol=1e-3),
 )
 results["EULEX"] = solver_eulex.solve(x0, t_max)
 
 solver_odex = ModMidpointExtrapolation(
     x_dot,
     table_size=8,
-    tolerance_manager=ToleranceManager(atol=1e-5, rtol=1e-3),
+    tol_calc=ToleranceCalculator(atol=1e-5, rtol=1e-3),
 )
 results["ODEX"] = solver_odex.solve(x0, t_max)
 

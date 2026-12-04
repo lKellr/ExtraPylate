@@ -10,7 +10,7 @@ from modules.step_control import (
     StepControllerExtrapKH_HW,
     StepControllerExtrapKH_Deuflhard,
 )
-from modules.tolerance import ToleranceManager
+from modules.tolerance import ToleranceCalculator
 from solvers.embedded import *
 from solvers.explicit import *
 from solvers.Extrapolation_Scheme import *
@@ -48,8 +48,10 @@ results["DP54"] = DP54(
     x0,
     t_max,
     h_limits=(1e-16, np.inf),
-    atol=1e-7,
-    rtol=1e-5,
+    tol_calc=ToleranceCalculator(
+        atol=1e-7,
+        rtol=1e-5,
+    ),
 )
 h_average = t_max / len(
     results["DP54"][0]
@@ -58,14 +60,14 @@ h_average = t_max / len(
 solver_eulex = EulerExtrapolation(
     x_dot,
     table_size=8,
-    tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5),
+    tol_calc=ToleranceCalculator(atol=1e-7, rtol=1e-5),
 )
 results["EULEX"] = solver_eulex.solve(x0, t_max)
 
 # solver_eulex_de = EulerExtrapolation(
 #     x_dot,
 #     table_size=8,
-#     tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5),
+#     tol_calc=ToleranceManager(atol=1e-7, rtol=1e-5),
 # step_controller=StepControllerExtrapKH_HW_Deuflhard(is_greedy=False),
 # )
 # results["EULEX_DE"] = solver_eulex_de.solve(x0, t_max)
@@ -73,7 +75,7 @@ results["EULEX"] = solver_eulex.solve(x0, t_max)
 solver_eulex_quad = EulerExtrapolation(
     x_dot,
     table_size=8,
-    tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5),
+    tol_calc=ToleranceCalculator(atol=1e-7, rtol=1e-5),
     dtype=np.longdouble,
 )
 results["EULEX_quad"] = solver_eulex_quad.solve(x0, t_max)
@@ -81,7 +83,7 @@ results["EULEX_quad"] = solver_eulex_quad.solve(x0, t_max)
 solver_eulex_step = EulerExtrapolation(
     x_dot,
     table_size=8,
-    tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5),
+    tol_calc=ToleranceCalculator(atol=1e-7, rtol=1e-5),
     step_controller=StepControllerExtrapK(),
 )
 results["EULEX_const_step"] = solver_eulex_step.solve(x0, t_max, h_initial=h_average)
@@ -89,7 +91,7 @@ results["EULEX_const_step"] = solver_eulex_step.solve(x0, t_max, h_initial=h_ave
 solver_eulex_ord = EulerExtrapolation(
     x_dot,
     table_size=8,
-    tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5),
+    tol_calc=ToleranceCalculator(atol=1e-7, rtol=1e-5),
     step_controller=StepControllerExtrapH(pre_check_window=0),
 )
 results["EULEX_const_ord"] = solver_eulex_ord.solve(
@@ -100,19 +102,19 @@ results["EULEX_const_ord"] = solver_eulex_ord.solve(
 )
 
 # solver_eulex_mass = EulerExtrapolationMass(
-#     x_dot, np.identity(2), table_size=8, tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5)
+#     x_dot, np.identity(2), table_size=8, tol_calc=ToleranceManager(atol=1e-7, rtol=1e-5)
 # )
 # results["EULEX_mass"] = solver_eulex_mass.solve(x0, t_max)
 
 solver_odex = ModMidpointExtrapolation(
-    x_dot, table_size=8, tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5)
+    x_dot, table_size=8, tol_calc=ToleranceCalculator(atol=1e-7, rtol=1e-5)
 )
 results["ODEX"] = solver_odex.solve(x0, t_max)
 
 # solver_odex_Deuflhard = ModMidpointExtrapolation(
 #     x_dot,
 #     table_size=8,
-#     tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5),
+#     tol_calc=ToleranceManager(atol=1e-7, rtol=1e-5),
 #     step_controller=StepControllerExtrapKH_Deuflhard(is_greedy=False),
 # )
 # results["ODEX_Deuflhard"] = solver_odex_Deuflhard.solve(x0, t_max)
@@ -121,17 +123,17 @@ solver_odex_smoothed = ModMidpointExtrapolation(
     x_dot,
     table_size=8,
     use_smoothing=True,
-    tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5),
+    tol_calc=ToleranceCalculator(atol=1e-7, rtol=1e-5),
 )
 results["ODEX_smoothed"] = solver_odex_smoothed.solve(x0, t_max)
 
 solver_odex_rat = ModMidpointExtrapolationRational(
-    x_dot, table_size=8, tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5)
+    x_dot, table_size=8, tol_calc=ToleranceCalculator(atol=1e-7, rtol=1e-5)
 )
 results["ODEX_rational"] = solver_odex_rat.solve(x0, t_max)
 
 solver_BGS = ModMidpointExtrapolationRational(
-    x_dot, table_size=8, tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5)
+    x_dot, table_size=8, tol_calc=ToleranceCalculator(atol=1e-7, rtol=1e-5)
 )
 results["BGS"] = solver_BGS.solve(x0, t_max, k_initial=6)
 
@@ -139,7 +141,7 @@ solver_odex_mass = ModMidpointExtrapolationMass(
     x_dot,
     mass_matrix=np.identity(2),
     table_size=8,
-    tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5),
+    tol_calc=ToleranceCalculator(atol=1e-7, rtol=1e-5),
 )
 results["ODEX_mass"] = solver_odex_mass.solve(x0, t_max)
 
@@ -149,7 +151,7 @@ solver_seulex = LimplicitEulerExtrapolation(
     num_odes=x0.size,
     # step_controller=StepControllerExtrapH(pre_check_window=0),
     # step_controller=StepControllerExtrapK(),
-    tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5),
+    tol_calc=ToleranceCalculator(atol=1e-7, rtol=1e-5),
 )
 results["SEULEX"] = solver_seulex.solve(x0, t_max)
 
@@ -159,7 +161,7 @@ results["SEULEX"] = solver_seulex.solve(x0, t_max)
 # results["SEULEX_quad"] = solver_seulex_quad.solve(x0, t_max)
 
 solver_sodex = LimplicitMidpointExtrapolation(
-    x_dot, num_odes=x0.size, tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5)
+    x_dot, num_odes=x0.size, tol_calc=ToleranceCalculator(atol=1e-7, rtol=1e-5)
 )
 results["SODEX"] = solver_sodex.solve(x0, t_max)
 
@@ -167,7 +169,7 @@ solver_sodex_smoothed = LimplicitMidpointExtrapolation(
     x_dot,
     table_size=8,
     num_odes=x0.size,
-    tolerance_manager=ToleranceManager(atol=1e-7, rtol=1e-5),
+    tol_calc=ToleranceCalculator(atol=1e-7, rtol=1e-5),
     use_smoothing=True,
 )
 results["SODEX_smoothed"] = solver_sodex_smoothed.solve(x0, t_max)

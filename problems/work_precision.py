@@ -36,7 +36,7 @@ def get_run_extrap(extrap_scheme):
         solver_extrap = extrap_scheme(
             ode_fun,
             table_size=8,
-            tolerance_manager=ToleranceManager(
+            tol_calc=ToleranceCalculator(
                 atol=atol,
                 rtol=rtol,
             ),
