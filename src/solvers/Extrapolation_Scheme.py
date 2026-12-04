@@ -509,7 +509,7 @@ class EulerExtrapolation(ExtrapolationSolver):
         self,
         ode_fun: Callable[[float, NDArray[np.floating]], NDArray[np.floating]],
         table_size: int = 10,
-        step_controller: StepControllerExtrap | None = None,
+        step_controller: StepControllerExtrap = StepControllerExtrapKH_HW(),
         tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         substep_seq: (
             NDArray[np.integer]
@@ -527,10 +527,7 @@ class EulerExtrapolation(ExtrapolationSolver):
         ) = "harmonic",
         dtype: DTypeLike = np.double,
     ):
-        if step_controller is None:
-            step_controller = StepControllerExtrapKH_HW(
-                dtype=dtype,
-            )
+
         super().__init__(
             ode_fun=ode_fun,
             substep_seq=substep_seq,
@@ -582,7 +579,7 @@ class EulerExtrapolationMass(ExtrapolationSolver):
         ode_fun: Callable[[float, NDArray[np.floating]], NDArray[np.floating]],
         mass_matrix: NDArray[np.floating],
         table_size: int = 10,
-        step_controller: StepControllerExtrap | None = None,
+        step_controller: StepControllerExtrap = StepControllerExtrapKH_HW(),
         tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         substep_seq: (
             NDArray[np.integer]
@@ -601,10 +598,6 @@ class EulerExtrapolationMass(ExtrapolationSolver):
         implicit_rel_costs: ImplicitRelCosts | None = None,
         dtype: DTypeLike = np.double,
     ):
-        if step_controller is None:
-            step_controller = StepControllerExtrapKH_HW(
-                dtype=dtype,
-            )
 
         super().__init__(
             ode_fun=ode_fun,
@@ -679,7 +672,7 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
         self,
         ode_fun: Callable[[float, NDArray[np.floating]], NDArray[np.floating]],
         table_size: int = 10,
-        step_controller: StepControllerExtrap | None = None,
+        step_controller: StepControllerExtrap = StepControllerExtrapKH_HW(),
         tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         use_smoothing: bool = False,
         consistency_threshold: float = 0.75,
@@ -697,10 +690,6 @@ class ModMidpointExtrapolation(ExtrapolationSolver):
         dtype: DTypeLike = np.double,
     ):
         self.use_smoothing = use_smoothing
-        if step_controller is None:
-            step_controller = StepControllerExtrapKH_HW(
-                dtype=dtype,
-            )
 
         super().__init__(
             ode_fun=ode_fun,
@@ -793,7 +782,7 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
         ode_fun: Callable[[float, NDArray[np.floating]], NDArray[np.floating]],
         mass_matrix: NDArray[np.floating],
         table_size: int = 10,
-        step_controller: StepControllerExtrap | None = None,
+        step_controller: StepControllerExtrap = StepControllerExtrapKH_HW(),
         tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         use_smoothing: bool = False,
         consistency_threshold: float = 0.75,
@@ -812,10 +801,6 @@ class ModMidpointExtrapolationMass(ExtrapolationSolver):
         dtype: DTypeLike = np.double,
     ):
         self.use_smoothing = use_smoothing
-        if step_controller is None:
-            step_controller = StepControllerExtrapKH_HW(
-                dtype=dtype,
-            )
 
         super().__init__(
             ode_fun=ode_fun,
@@ -925,7 +910,7 @@ class ModMidpointExtrapolationRational(ModMidpointExtrapolation):
         self,
         ode_fun: Callable[[float, NDArray[np.floating]], NDArray[np.floating]],
         table_size: int = 10,
-        step_controller: StepControllerExtrap | None = None,
+        step_controller: StepControllerExtrap = StepControllerExtrapKH_HW(),
         tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         use_smoothing: bool = True,
         consistency_threshold: float = 0.75,
@@ -941,10 +926,6 @@ class ModMidpointExtrapolationRational(ModMidpointExtrapolation):
         ) = "Bulirsch_even",
         dtype: DTypeLike = np.double,
     ):
-        if step_controller is None:
-            step_controller = StepControllerExtrapKH_HW(
-                dtype=dtype,
-            )
 
         super().__init__(
             ode_fun=ode_fun,
@@ -1027,7 +1008,7 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
         jac_fun: (
             Callable[[float, NDArray[np.floating]], NDArray[np.floating]] | None
         ) = None,
-        step_controller: StepControllerExtrap | None = None,
+        step_controller: StepControllerExtrap = StepControllerExtrapKH_HW(),
         tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         substep_seq: (
             NDArray[np.integer]
@@ -1048,10 +1029,6 @@ class LimplicitEulerExtrapolation(ExtrapolationSolver):
         implicit_rel_costs: ImplicitRelCosts | None = None,
         dtype: DTypeLike = np.double,
     ):
-        if step_controller is None:
-            step_controller = StepControllerExtrapKH_HW(
-                dtype=dtype,
-            )
 
         super().__init__(
             ode_fun=ode_fun,
@@ -1171,7 +1148,7 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
         jac_fun: (
             Callable[[float, NDArray[np.floating]], NDArray[np.floating]] | None
         ) = None,
-        step_controller: StepControllerExtrap | None = None,
+        step_controller: StepControllerExtrap = StepControllerExtrapKH_HW(),
         tol_calc: ToleranceCalculator = ToleranceCalculator(1e-8, 1e-5),
         use_smoothing: bool = False,
         consistency_threshold: float = 0.75,
@@ -1195,11 +1172,6 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
         dtype: DTypeLike = np.double,
     ):
         self.use_smoothing = use_smoothing
-
-        if step_controller is None:
-            step_controller = StepControllerExtrapKH_HW(
-                dtype=dtype,
-            )
 
         super().__init__(
             ode_fun=ode_fun,

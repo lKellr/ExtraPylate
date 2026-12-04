@@ -274,7 +274,6 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
         work_order_limits: tuple[float, float] = (0.8, 0.9),
     ) -> None:
         super().__init__(
@@ -469,7 +468,6 @@ class StepControllerExtrapKH_Deuflhard(StepControllerExtrap):
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
         work_order_limits: tuple[float, float] = (0.8, 0.9),
     ) -> None:
         super().__init__(
@@ -617,7 +615,6 @@ class StepControllerExtrapH(StepControllerExtrap):
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
     ) -> None:
         super().__init__(
             pre_check_window,
@@ -715,7 +712,6 @@ class StepControllerExtrapK(StepControllerExtrap):
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
     ) -> None:
         super().__init__(
             pre_check_window,
@@ -814,7 +810,6 @@ class StepControllerExtrapDummy(StepControllerExtrap):
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
     ) -> None:
         super().__init__(
             0,
@@ -883,7 +878,6 @@ class StepControllerExtrapBulirsch(StepControllerExtrap):
         safety_tol: float = (0.65),
         s_limits_scaled: tuple[float, float] = (0.02, 4.0),
         step_multiplier_divergence: float = 0.5,
-        dtype: DTypeLike = np.double,
     ) -> None:
         super().__init__(
             0,
