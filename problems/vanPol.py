@@ -33,6 +33,7 @@ def x_dot(t: float, x: NDArray[np.floating]) -> NDArray[np.floating]:
 t_max = 1.0
 x0: NDArray[Any] = np.array([2.0, 0.0])
 
+
 def jac(t: float, x: NDArray[np.floating]):
     return np.array(
         [
@@ -41,6 +42,7 @@ def jac(t: float, x: NDArray[np.floating]):
         ],
         dtype=x.dtype,
     )
+
 
 s = LimplicitEulerExtrapolation(
     ode_fun=x_dot,

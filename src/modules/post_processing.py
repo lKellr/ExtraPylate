@@ -6,6 +6,7 @@ from scipy.integrate import solve_ivp
 from solvers.embedded import DP54
 from modules.helpers import norm_hairer
 
+
 class ODEProblem(NamedTuple):
     x_dot: Callable[[float, NDArray[np.floating]], NDArray[np.floating]]
     t_range: tuple[int, int]
@@ -63,6 +64,7 @@ def find_local_errors(
         )
         err_loc[ix_time + 1] = norm(x_computed[ix_time + 1] - x_analytic[-1])
     return err_loc
+
 
 def create_reference_solution(
     ode_problem: ODEProblem,

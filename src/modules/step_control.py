@@ -167,7 +167,6 @@ class StepControllerExtrap(ABC):
         self.k_min = -1
         self.k_max = -1
 
-
         self.is_retry = False
 
     def initialize_scheme(

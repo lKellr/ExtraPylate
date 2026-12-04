@@ -39,7 +39,7 @@ def jac(t: float, x: NDArray[np.floating]):
     )
 
 
-t_max = 1e1  # interesting solutions for t_max ~ 1e11
+t_max = 1e2  # interesting solutions for t_max ~ 1e11
 x0 = np.array([1.5, 3.0])
 
 
