@@ -31,15 +31,15 @@ logger_pil.setLevel(logging.INFO)
 cmap = plt.get_cmap("tab20")
 
 
-def get_run_extrap(extrap_scheme):
-    def run_extrap(ode_fun, x0, t_max, atol, rtol):
+def get_run_extrap(extrap_scheme: ExtrapolationSolver, **scheme_kwargs):
+    def run_extrap(
+        ode_fun: Callable[[float, NDArray[np.floating]], NDArray[np.floating]],
+        x0: NDArray[np.floating],
+        t_max: float,
+        tol_calc: ToleranceCalculator,
+    ):
         solver_extrap = extrap_scheme(
-            ode_fun,
-            table_size=8,
-            tol_calc=ToleranceCalculator(
-                atol=atol,
-                rtol=rtol,
-            ),
+            ode_fun, table_size=8, tol_calc=tol_calc, **scheme_kwargs
         )
         return solver_extrap.solve(x0, t_max)
 
@@ -47,14 +47,19 @@ def get_run_extrap(extrap_scheme):
 
 
 def get_run_scipy(scheme_name):
-    def run_sp(ode_fun, x0, t_max, atol, rtol):
+    def run_sp(
+        ode_fun: Callable[[float, NDArray[np.floating]], NDArray[np.floating]],
+        x0: NDArray[np.floating],
+        t_max: float,
+        tol_calc: ToleranceCalculator,
+    ):
         sol = solve_ivp(
             fun=ode_fun,
             t_span=(0.0, t_max),
             y0=x0,
             method=scheme_name,
-            atol=atol,
-            rtol=rtol,
+            atol=tol_calc.atol,
+            rtol=tol_calc.rtol,
         )
         return (
             sol.t,
@@ -94,7 +99,12 @@ def benchmark_solver_controlled(
     run_results_list = []
 
     for prec in precision_list:
-        solver_run_kwargs = dict(atol=prec, rtol=prec)
+        solver_run_kwargs = dict(
+            tol_calc=ToleranceCalculator(
+                atol=prec,
+                rtol=prec,
+            )
+        )
         run_results = run_problem(ode_problem, solver_runfunc, solver_run_kwargs)
 
         run_results_list.append(run_results)
@@ -218,6 +228,18 @@ data["EULEX"] = benchmark_solver_controlled(
 )
 data["ODEX"] = benchmark_solver_controlled(
     ode_problem, get_run_extrap(ModMidpointExtrapolation), precision_list
+)
+data["SEULEX"] = benchmark_solver_controlled(
+    ode_problem,
+    get_run_extrap(
+        extrap_scheme=LimplicitEulerExtrapolation, num_odes=ode_problem.x0.size
+    ),
+    precision_list,
+)
+data["SODEX"] = benchmark_solver_controlled(
+    ode_problem,
+    get_run_extrap(LimplicitMidpointExtrapolation, num_odes=ode_problem.x0.size),
+    precision_list,
 )
 data["SP_RK45"] = benchmark_solver_controlled(
     ode_problem, get_run_scipy("RK45"), precision_list
