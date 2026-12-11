@@ -375,30 +375,43 @@ class ExtrapolationSolver(ABC):
             jac0 = self.jac_fun(t_curr, x_curr)
 
         # this is allocated with max size, alternative would be to extend the size each loop iteration, not sure if this would be smart in terms of repeated allocation performance cost
-        T_table_k = np.empty((self.table_size, x_curr.shape[0]), self.dtype)
 
-        with multiprocessing.Pool() as p:
-            for T_fine_base_order, is_diverging in p.imap(
+        with multiprocessing.Pool(n_processes) as p:
+            p_results = p.map(
                 partial(
                     self.base_scheme,
                     x0=x_curr,
                     t0=t_curr,
                     t_max=t_curr + step_size,
-                    n_steps=self.substep_seq[k_curr],
                     jac0=jac0,
                 ),
-                self.substep_seq[:k_target],
-            ):
-                if is_diverging:  # early exit: we don't have to calculate the next result and check the error if we are already diverging
-                    if logger.isEnabledFor(logging.DEBUG):
-                        logger.debug(
-                            f"Early exit in stage {k_curr} due to divergence in the solver"
-                        )
-                    state = "divergence"
-                    break
+                self.substep_seq[:k_target],  # TODO: distribute the work better
+            )
+        T_table_k = np.empty((self.table_size, x_curr.shape[0]))
+        for k, (T_coarse_k, is_diverging) in enumerate(p_results):
+            if is_diverging:  # early exit: we don't have to calculate the next result and check the error if we are already diverging
+                if logger.isEnabledFor(logging.DEBUG):
+                    logger.debug(
+                        f"Early exit in stage {k} due to divergence in the solver"
+                    )
+                state = "divergence"  # TODO: break properly out of oute rloop
+                break
+            T_table_k[k] = T_coarse_k
 
         # last_table_diag= T_table_k[k_curr-1] # needs to be cached for advanced error computation
-        x_pred, error = self.fill_extrapolation_table_col(T_table_k)
+        x_pred, error = self.fill_extrapolation_table_full(T_table_k)
+
+        for k_col in range(k_target - 1):
+            for k_row in range(k_target - k_col):
+                T_table_k[
+                    k_row
+                ] = (  # fill from start, keep old values at end (one of them will be used for error calculation)
+                    T_table_k[k_row + 1]
+                    + (T_table_k[k_row + 1] - T_table_k[k_row])
+                    * self.coeffs_Aitken[k_col, k_row]
+                )
+        x_pred = x_curr + T_table_k[0]
+        error = T_table_k[0] - T_table_k[1]
 
         # exit conditions
         error_ratio = self.tol_calc.get_scaled_error_norm(
@@ -406,16 +419,15 @@ class ExtrapolationSolver(ABC):
         )
         state = self.step_controller.evaluate_step(
             error_ratio,
-            k_curr,
+            k_target,
             k_target,
             allow_early_check,
         )
-        # TODO: retry until step has been accepted
 
         step_info["stop_reason"] = state
         step_info["n_feval"] = self.n_fevals[k_curr]
         step_info["n_lu"] = self.impl_base_scheme * (
-            k_curr + 1
+            k_target + 1
         )  # When a Jacobian is present, i also perform a LU factorization
         step_info["n_jaceval"] = 1 * self.impl_base_scheme
         step_info["local_error"] = error
@@ -429,7 +441,7 @@ class ExtrapolationSolver(ABC):
             )
 
         return (
-            x_curr + T_table_k[k_curr],
+            x_pred,
             state,
             k_curr,
             step_info,
