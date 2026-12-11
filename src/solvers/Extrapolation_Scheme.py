@@ -1,5 +1,7 @@
+from functools import partial
 import logging
 from abc import ABC, abstractmethod
+import multiprocessing
 from typing import (
     Any,
     Callable,
@@ -324,6 +326,91 @@ class ExtrapolationSolver(ABC):
                 k_target,
                 allow_early_check,
             )
+
+        step_info["stop_reason"] = state
+        step_info["n_feval"] = self.n_fevals[k_curr]
+        step_info["n_lu"] = self.impl_base_scheme * (
+            k_curr + 1
+        )  # When a Jacobian is present, i also perform a LU factorization
+        step_info["n_jaceval"] = 1 * self.impl_base_scheme
+        step_info["local_error"] = error
+        step_info["local_order"] = self.get_local_order(k_curr + (not is_diverging))
+
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Finished step\n"
+                + "\n".join([f"{k}: {v}" for k, v in step_info.items()])
+                + "\n"
+            )
+
+        return (
+            x_curr + T_table_k[k_curr],
+            state,
+            k_curr,
+            step_info,
+        )
+
+    def extrapolation_step_parallel(
+        self,
+        t_curr: float,
+        x_curr: NDArray[np.floating],
+        k_target: int,
+        step_size: float,
+        allow_early_check: bool = False,
+    ) -> tuple[NDArray[np.floating], contr_ext_state_type, int, dict[str, Any]]:
+        """Performs an extrapolation step of x0 until t + step_size"""
+        error: NDArray[np.floating] = np.empty_like(x_curr)
+
+        step_info: dict[str, Any] = dict(
+            stop_reason="continue",
+            n_feval=0,
+            n_jaceval=0,
+            n_lu=0,
+            local_error=np.nan,
+            local_order=-1,
+        )
+        # calculate initial jacobian, will be reused at the start of each extrapolation step
+        jac0 = None
+        if self.impl_base_scheme:  # TODO: recompute only if theta is above some tolerance, reuse if it is a retry!
+            jac0 = self.jac_fun(t_curr, x_curr)
+
+        # this is allocated with max size, alternative would be to extend the size each loop iteration, not sure if this would be smart in terms of repeated allocation performance cost
+        T_table_k = np.empty((self.table_size, x_curr.shape[0]), self.dtype)
+
+        with multiprocessing.Pool() as p:
+            for T_fine_base_order, is_diverging in p.imap(
+                partial(
+                    self.base_scheme,
+                    x0=x_curr,
+                    t0=t_curr,
+                    t_max=t_curr + step_size,
+                    n_steps=self.substep_seq[k_curr],
+                    jac0=jac0,
+                ),
+                self.substep_seq[:k_target],
+            ):
+                if is_diverging:  # early exit: we don't have to calculate the next result and check the error if we are already diverging
+                    if logger.isEnabledFor(logging.DEBUG):
+                        logger.debug(
+                            f"Early exit in stage {k_curr} due to divergence in the solver"
+                        )
+                    state = "divergence"
+                    break
+
+        # last_table_diag= T_table_k[k_curr-1] # needs to be cached for advanced error computation
+        x_pred, error = self.fill_extrapolation_table_col(T_table_k)
+
+        # exit conditions
+        error_ratio = self.tol_calc.get_scaled_error_norm(
+            error, np.maximum(np.abs(x_curr), np.abs(x_pred))
+        )
+        state = self.step_controller.evaluate_step(
+            error_ratio,
+            k_curr,
+            k_target,
+            allow_early_check,
+        )
+        # TODO: retry until step has been accepted
 
         step_info["stop_reason"] = state
         step_info["n_feval"] = self.n_fevals[k_curr]
