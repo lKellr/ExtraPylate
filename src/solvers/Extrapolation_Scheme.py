@@ -399,7 +399,8 @@ class ExtrapolationSolver(ABC):
             T_table_k[k] = T_coarse_k
 
         # last_table_diag= T_table_k[k_curr-1] # needs to be cached for advanced error computation
-        x_pred, error = self.fill_extrapolation_table_full(T_table_k)
+        error_ratios= np.empty((self.table_size-1,)) # required to monitor for divergence
+        x_ref = np.maximum(np.abs(x_curr), np.abs(x_pred))
 
         for k_col in range(k_target - 1):
             for k_row in range(k_target - k_col):
@@ -410,15 +411,13 @@ class ExtrapolationSolver(ABC):
                     + (T_table_k[k_row + 1] - T_table_k[k_row])
                     * self.coeffs_Aitken[k_col, k_row]
                 )
+            error_ratios[k_col] = self.tol_calc.get_scaled_error_norm(T_table_k[0] - T_table_k[1], x_ref)
         x_pred = x_curr + T_table_k[0]
-        error = T_table_k[0] - T_table_k[1]
 
-        # exit conditions
-        error_ratio = self.tol_calc.get_scaled_error_norm(
-            error, np.maximum(np.abs(x_curr), np.abs(x_pred))
-        )
+        # TODO: if(np.any(error_ratios[1:] > error_ratios[:-1]): state = "divergence"
+
         state = self.step_controller.evaluate_step(
-            error_ratio,
+            error_ratios[-1],
             k_target,
             k_target,
             allow_early_check,
@@ -636,7 +635,7 @@ class EulerExtrapolation(ExtrapolationSolver):
             tol_calc=tol_calc,
             dtype=dtype,
         )
-        total_feval_cost_for_k = np.cumsum(self.substep_seq * 1.0, dtype=self.dtype)
+        total_feval_cost_for_k = np.cumsum(self.substep_seq * 1.0, dtype=self.dtype) % TODO: this has to be adjusted
         self.step_controller.initialize_scheme(
             is_symmetric=self.is_symmetric,
             table_size=self.table_size,
