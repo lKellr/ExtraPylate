@@ -960,3 +960,139 @@ class StepControllerExtrapBulirsch(StepControllerExtrap):
             # ) ** (1 / k_target) # NOTE: this variant is is the exact version that works for all sequences
 
         return k_target, next_step_mult
+
+
+class StepControllerExtrapKH_parallel(StepControllerExtrap):
+    """Combined order and step size (k-h) controller for extrapolation methods.
+    This step controller is used with parallel extraypolation methods, where the full extrapolation tableau
+    is evaluated at once. Therefore there is no early stopping when convergence is reached early or is too slow"""
+
+    def __init__(
+        self,
+        safety_step: float = (0.94),
+        safety_tol: float = (0.65),
+        s_limits_scaled: tuple[float, float] = (0.02, 4.0),
+        step_multiplier_divergence: float = 0.5,
+        work_order_limits: tuple[float, float] = (0.8, 0.9),
+    ) -> None:
+        super().__init__(
+            pre_check_window,
+            safety_step,
+            safety_tol,
+            s_limits_scaled,
+            step_multiplier_divergence,
+        )
+
+        assert 1.0 / work_order_limits[1] > work_order_limits[0], (
+            f"Invalid work order limits {work_order_limits}!"
+        )
+        self.work_order_limits = work_order_limits
+
+    def initialize_scheme(
+        self,
+        is_symmetric: bool,
+        table_size: int,
+        substep_seq: NDArray[np.integer],
+        total_feval_cost_for_k: NDArray[np.floating],
+        local_order_func: Callable[[int], int],
+        dtype: DTypeLike = np.double,
+    ):
+        super().initialize_scheme(
+            is_symmetric,
+            table_size,
+            substep_seq,
+            total_feval_cost_for_k,
+            local_order_func,
+            dtype,
+        )
+        self.k_min = 2
+        self.k_max = table_size - 1
+
+        order_exponent = 2 if is_symmetric else 1
+        self.err_reduction_at_step = np.array(
+            [
+                (substep_seq[k] / substep_seq[0]) ** order_exponent
+                for k in range(1, self.table_size)
+            ],
+            dtype=dtype,
+        )  # NOTE: first entry is never used
+
+    def evaluate_step(
+        self,
+        error_ratio: float,
+        k_curr: int,
+        k_target: int,
+        allow_early_check: bool = False,
+    ) -> contr_ext_state_type:
+
+        state: contr_ext_state_type = "continue"
+
+        # TODO: divergence check somewhere! if(np.any(error_ratios[1:] > error_ratios[:-1]): state = "divergence"
+        # if (
+        #     k_curr >= 2 and error_ratio >= self.error_ratios_k[k_curr - 2]
+        # ):  # Hairer & Wanner divergence monitor a), does not have to be run for explicit schemes
+        #     state = "divergence"
+        #     if logger.isEnabledFor(logging.DEBUG):
+        #         logger.debug(
+        #             msg=f"Divergence in step {k_curr}, error ratio: {error_ratio}, previous error ratio: {self.error_ratios_k[k_curr - 1]}"
+        #         )
+        if error_ratio <= 1.0:
+            state = "accepted"
+        else:
+            state = "too_slow_convergence"
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                msg=f"Evaluated stage {k_curr}, error ratio: {error_ratio}, {state}"
+            )
+        return state
+
+    def get_most_efficient_parameters(
+        self,
+        k_final: int,
+        k_target: int,
+        allow_order_increase: bool,
+    ) -> tuple[int, float]:
+        assert k_final == k_target, (
+            f"k_final = {k_final} must equal k_target = {k_target} for parallelized extrapolation methods"
+        )
+
+        next_ktarget = -1
+        next_step_mult = -1.0
+
+        s_decreased = self._get_step_mult_opt(
+            self.error_ratios_k[k_final - 2], k_final - 1
+        )
+        s_same = self._get_step_mult_opt(self.error_ratios_k[k_final - 1], k_final)
+
+        work_decreased = self.total_feval_cost_for_k[k_final - 1] / s_decreased
+        work_same = (
+            self.total_feval_cost_for_k[k_final] / s_same
+        )  # NOTE: since the same step length is used with the multiplier, we can calculate the relative work just from the multipliers
+
+        next_ktarget: int
+        next_step_mult: float
+        if (
+            work_decreased < self.work_order_limits[0] * work_same
+            and k_final - 1 >= self.k_min
+        ):  # NOTE: this possible double decrease in k-1 appears in Numerical Recipes but not in Hairer&Wanner
+            next_ktarget = (
+                k_final - 1
+            )  # order decrease/target double decrease (start of window)
+            next_step_mult = s_decreased
+        elif (
+            work_same < self.work_order_limits[1] * work_decreased
+            and allow_order_increase
+            and k_final + 1 <= self.k_max
+        ):  # NOTE: this work check is "out of phase" with the increase, since the work for order increase is unknown. We have assumed work_increased = work_check to find s_increased, so work_increased can not be computed from s_increased to perform the check
+            next_ktarget = (
+                k_final + 1
+            )  # order increase / target constant (start of window)
+            next_step_mult = (
+                s_same
+                * self.total_feval_cost_for_k[k_final + 1]
+                / self.total_feval_cost_for_k[k_final]
+            )
+        else:
+            next_ktarget = k_final  # order constant / target decrease (start of window)
+            next_step_mult = s_same
+        return next_ktarget, next_step_mult

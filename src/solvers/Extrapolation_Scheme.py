@@ -1,5 +1,7 @@
+from functools import partial
 import logging
 from abc import ABC, abstractmethod
+import multiprocessing
 from typing import (
     Any,
     Callable,
@@ -348,6 +350,102 @@ class ExtrapolationSolver(ABC):
             step_info,
         )
 
+    def extrapolation_step_parallel(
+        self,
+        t_curr: float,
+        x_curr: NDArray[np.floating],
+        k_target: int,
+        step_size: float,
+        allow_early_check: bool = False,
+    ) -> tuple[NDArray[np.floating], contr_ext_state_type, int, dict[str, Any]]:
+        """Performs an extrapolation step of x0 until t + step_size"""
+        error: NDArray[np.floating] = np.empty_like(x_curr)
+
+        step_info: dict[str, Any] = dict(
+            stop_reason="continue",
+            n_feval=0,
+            n_jaceval=0,
+            n_lu=0,
+            local_error=np.nan,
+            local_order=-1,
+        )
+        # calculate initial jacobian, will be reused at the start of each extrapolation step
+        jac0 = None
+        if self.impl_base_scheme:  # TODO: recompute only if theta is above some tolerance, reuse if it is a retry!
+            jac0 = self.jac_fun(t_curr, x_curr)
+
+        # this is allocated with max size, alternative would be to extend the size each loop iteration, not sure if this would be smart in terms of repeated allocation performance cost
+
+        with multiprocessing.Pool(n_processes) as p:
+            p_results = p.map(
+                partial(
+                    self.base_scheme,
+                    x0=x_curr,
+                    t0=t_curr,
+                    t_max=t_curr + step_size,
+                    jac0=jac0,
+                ),
+                self.substep_seq[:k_target],  # TODO: distribute the work better
+            )
+        T_table_k = np.empty((self.table_size, x_curr.shape[0]))
+        for k, (T_coarse_k, is_diverging) in enumerate(p_results):
+            if is_diverging:  # early exit: we don't have to calculate the next result and check the error if we are already diverging
+                if logger.isEnabledFor(logging.DEBUG):
+                    logger.debug(
+                        f"Early exit in stage {k} due to divergence in the solver"
+                    )
+                state = "divergence"  # TODO: break properly out of oute rloop
+                break
+            T_table_k[k] = T_coarse_k
+
+        # last_table_diag= T_table_k[k_curr-1] # needs to be cached for advanced error computation
+        error_ratios= np.empty((self.table_size-1,)) # required to monitor for divergence
+        x_ref = np.maximum(np.abs(x_curr), np.abs(x_pred))
+
+        for k_col in range(k_target - 1):
+            for k_row in range(k_target - k_col):
+                T_table_k[
+                    k_row
+                ] = (  # fill from start, keep old values at end (one of them will be used for error calculation)
+                    T_table_k[k_row + 1]
+                    + (T_table_k[k_row + 1] - T_table_k[k_row])
+                    * self.coeffs_Aitken[k_col, k_row]
+                )
+            error_ratios[k_col] = self.tol_calc.get_scaled_error_norm(T_table_k[0] - T_table_k[1], x_ref)
+        x_pred = x_curr + T_table_k[0]
+
+        # TODO: if(np.any(error_ratios[1:] > error_ratios[:-1]): state = "divergence"
+
+        state = self.step_controller.evaluate_step(
+            error_ratios[-1],
+            k_target,
+            k_target,
+            allow_early_check,
+        )
+
+        step_info["stop_reason"] = state
+        step_info["n_feval"] = self.n_fevals[k_curr]
+        step_info["n_lu"] = self.impl_base_scheme * (
+            k_target + 1
+        )  # When a Jacobian is present, i also perform a LU factorization
+        step_info["n_jaceval"] = 1 * self.impl_base_scheme
+        step_info["local_error"] = error
+        step_info["local_order"] = self.get_local_order(k_curr + (not is_diverging))
+
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Finished step\n"
+                + "\n".join([f"{k}: {v}" for k, v in step_info.items()])
+                + "\n"
+            )
+
+        return (
+            x_pred,
+            state,
+            k_curr,
+            step_info,
+        )
+
     def solve(
         self,
         x0: NDArray[np.floating],
@@ -537,7 +635,7 @@ class EulerExtrapolation(ExtrapolationSolver):
             tol_calc=tol_calc,
             dtype=dtype,
         )
-        total_feval_cost_for_k = np.cumsum(self.substep_seq * 1.0, dtype=self.dtype)
+        total_feval_cost_for_k = np.cumsum(self.substep_seq * 1.0, dtype=self.dtype) % TODO: this has to be adjusted
         self.step_controller.initialize_scheme(
             is_symmetric=self.is_symmetric,
             table_size=self.table_size,
