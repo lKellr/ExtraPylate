@@ -9,7 +9,7 @@ from typing import (
 
 import numpy as np
 from numpy.typing import DTypeLike, NDArray
-from scipy.linalg import lu_factor, lu_solve
+from scipy.linalg import lu_factor, lu_solve  # type: ignore
 
 from modules.helpers import numerical_jacobian_t
 from modules.step_control import (
@@ -256,7 +256,13 @@ class ExtrapolationSolver(ABC):
         k_target: int,
         step_size: float,
         allow_early_check: bool = False,
-    ) -> tuple[NDArray[np.floating], contr_ext_state_type, int, dict[str, Any]]:
+    ) -> tuple[
+        NDArray[np.floating],
+        contr_ext_state_type,
+        int,
+        NDArray[np.floating],
+        dict[str, Any],
+    ]:
         """Performs an extrapolation step of x0 until t + step_size"""
         error: NDArray[np.floating] = np.empty_like(x_curr)
 
@@ -275,35 +281,34 @@ class ExtrapolationSolver(ABC):
 
         # this is allocated with max size, alternative would be to extend the size each loop iteration, not sure if this would be smart in terms of repeated allocation performance cost
         T_table_k = np.empty((self.table_size, x_curr.shape[0]), self.dtype)
-        T_table_k[0], is_diverging = self.base_scheme(
+        T_table_k[0], is_diverging_base = self.base_scheme(
             x_curr,
             t_curr,
             t_max=t_curr + step_size,
             n_steps=self.substep_seq[0],
             jac0=jac0,
         )
+        error_ratios = np.empty((self.table_size - 1,), self.dtype)
 
-        state: contr_ext_state_type = "continue" if not is_diverging else "divergence"
+        state: contr_ext_state_type = (
+            "continue" if not is_diverging_base else "divergence"
+        )
         k_curr = 0
         while state == "continue":
             k_curr += 1
+
             # Basic operations: compute with more steps, then fill row in tableau
-            T_fine_base_order, is_diverging = self.base_scheme(
+            T_fine_base_order, is_diverging_base = self.base_scheme(
                 x_curr,
                 t_curr,
                 t_max=t_curr + step_size,
                 n_steps=self.substep_seq[k_curr],
                 jac0=jac0,
             )
-            if is_diverging:  # early exit: we don't have to calculate the next result and check the error if we are already diverging
-                if logger.isEnabledFor(logging.DEBUG):
-                    logger.debug(
-                        f"Early exit in stage {k_curr} due to divergence in the solver"
-                    )
+            if is_diverging_base:  # early exit: we don't have to calculate the next result and check the error if we are already diverging
                 state = "divergence"
                 break
 
-            # last_table_diag= T_table_k[k_curr-1] # needs to be cached for advanced error computation
             self.fill_extrapolation_table(T_fine_base_order, T_table_k, k_curr)
             x_pred = x_curr + T_table_k[k_curr]
 
@@ -311,18 +316,36 @@ class ExtrapolationSolver(ABC):
             # error_d = np.abs(last_table_diag - T_table_k[k_curr]) # diagonal
             # error_de = np.abs(last_table_diag - T_table_k[k_curr])/self.step_controller.err_reduction_at_step[k_curr-1] # diagonal-extrapolated
 
-            if logger.isEnabledFor(logging.DEBUG):
-                logger.debug(f"Stage reached: {k_curr}, error: {error}")
-
             # exit conditions
-            error_ratio = self.tol_calc.get_scaled_error_norm(
+            error_ratios[k_curr - 1] = self.tol_calc.get_scaled_error_norm(
                 error, np.maximum(np.abs(x_curr), np.abs(x_pred))
             )
+
+            is_diverging_error = (
+                error_ratios[k_curr - 1] >= error_ratios[k_curr - 2]
+                and error_ratios[k_curr - 1] > 1.0
+            )  # NOTE: last check is to prevent triggering due to numerical precision (when we check late for high k)
+            if (
+                k_curr >= 2 and is_diverging_error
+            ):  # Hairer & Wanner divergence monitor a), NOTE: does not have to be run for explicit schemes
+                state = "divergence"
+                break
+
             state = self.step_controller.evaluate_step(
-                error_ratio,
+                error_ratios[k_curr - 1],
                 k_curr,
                 k_target,
                 allow_early_check,
+            )
+
+            if logger.isEnabledFor(logging.DEBUG):
+                logger.debug(
+                    f"Stage reached: {k_curr}, error: {error}, error ratio: {error_ratios[k_curr - 1]}, {state}"
+                )
+
+        if state == "divergence" and logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                f"Early exit in stage {k_curr} due to divergence in the solver"
             )
 
         step_info["stop_reason"] = state
@@ -332,7 +355,9 @@ class ExtrapolationSolver(ABC):
         )  # When a Jacobian is present, i also perform a LU factorization
         step_info["n_jaceval"] = 1 * self.impl_base_scheme
         step_info["local_error"] = error
-        step_info["local_order"] = self.get_local_order(k_curr + (not is_diverging))
+        step_info["local_order"] = self.get_local_order(
+            k_curr + (not is_diverging_base)
+        )  # extrapolation is only performed when the abse scheme does not diverge
 
         if logger.isEnabledFor(logging.DEBUG):
             logger.debug(
@@ -345,6 +370,7 @@ class ExtrapolationSolver(ABC):
             x_curr + T_table_k[k_curr],
             state,
             k_curr,
+            error_ratios,
             step_info,
         )
 
@@ -422,20 +448,22 @@ class ExtrapolationSolver(ABC):
                 )
 
             # do step
-            new_solution, state, k_final, step_info = self.extrapolation_step(
-                current_time,
-                solution[-1],
-                k_target,
-                step,
-                allow_early_check,
+            new_solution, state, k_final, error_ratios, step_info = (
+                self.extrapolation_step(
+                    current_time,
+                    solution[-1],
+                    k_target,
+                    step,
+                    allow_early_check,
+                )
             )
-            # reset full order variation
-            if allow_early_check:
-                allow_early_check = False
+
             if (
                 state == "divergence"
             ):  # smaller step sizes might lead to earlier convergence, therefore we should check earlier
                 allow_early_check = True
+            elif allow_early_check:  # reset full order variation
+                allow_early_check = False
 
             # update info
             solve_info["n_steps"] += 1
@@ -462,7 +490,9 @@ class ExtrapolationSolver(ABC):
                     logger.debug("Rejected step, restarting.")
             # finding parameters for the next step
             k_target, next_step_multiplier = (
-                self.step_controller.get_next_step_parameters(k_final, k_target, state)
+                self.step_controller.get_next_step_parameters(
+                    k_target, k_final, error_ratios, state
+                )
             )
             step *= next_step_multiplier
 

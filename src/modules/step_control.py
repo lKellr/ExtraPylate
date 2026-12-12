@@ -103,7 +103,7 @@ class StepControllerPI:
         if accepted:
             if logger.isEnabledFor(logging.DEBUG):
                 logger.debug(
-                    msg="Accepting step"
+                    "Accepting step"
                     + (" with retry correction" if self.is_retry else "")
                 )
             step_fac = self.safety_step * StepControllerPI.get_step_PI(
@@ -222,12 +222,17 @@ class StepControllerExtrap(ABC):
         self,
         k_final: int,
         k_target: int,
+        error_ratios_k: NDArray[np.floating],
         allow_order_increase: bool,
     ) -> tuple[int, float]:
         raise NotImplementedError()
 
     def get_next_step_parameters(
-        self, k_final: int, k_target_last: int, state: contr_ext_state_type
+        self,
+        k_target_last: int,
+        k_final: int,
+        error_ratios_k: NDArray[np.floating],
+        state: contr_ext_state_type,
     ) -> tuple[int, float]:
         k_target = -1
         next_step_mult = 1.0
@@ -235,15 +240,16 @@ class StepControllerExtrap(ABC):
         match state:
             case "accepted":
                 k_target, next_step_mult = self.get_most_efficient_parameters(
-                    k_final, k_target_last, not self.is_retry
-                )  # NOTE: I use a stricter limit than necessary, original uses a different allow_order_increase interpretation (k vs k*) than failed
+                    k_final, k_target_last, error_ratios_k, not self.is_retry
+                )  # NOTE: I use a stricter limit than necessary, original uses a different allow_order_increase interpretation (k vs k*) for a retry than for a failed step
                 if self.is_retry:
-                    next_step_mult = min(1, next_step_mult)
+                    next_step_mult = min(1.0, next_step_mult)
                     self.is_retry = False
             case "too_slow_convergence":
                 k_target, next_step_mult = self.get_most_efficient_parameters(
-                    k_final, k_target_last, False
+                    k_final, k_target_last, error_ratios_k, False
                 )
+                next_step_mult = min(1.0, next_step_mult)
                 self.is_retry = True
             case "divergence":
                 k_target = max(
@@ -317,8 +323,6 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
             dtype=dtype,
         )  # NOTE: first entry is never used
 
-        self.error_ratios_k = np.empty((table_size - 1,), dtype)
-
     def evaluate_step(
         self,
         error_ratio: float,
@@ -329,18 +333,8 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
 
         state: contr_ext_state_type = "continue"
 
-        self.error_ratios_k[k_curr - 1] = error_ratio
-
-        if (
-            k_curr >= 2 and error_ratio >= self.error_ratios_k[k_curr - 2]
-        ):  # Hairer & Wanner divergence monitor a), does not have to be run for explicit schemes
-            state = "divergence"
-            if logger.isEnabledFor(logging.DEBUG):
-                logger.debug(
-                    msg=f"Divergence in step {k_curr}, error ratio: {error_ratio}, previous error ratio: {self.error_ratios_k[k_curr - 1]}"
-                )
-        elif k_curr >= k_target - self.pre_check_window or allow_early_check:
-            if error_ratio <= 1.0:  # Convergence in line k_target − 1; or  k_target
+        if k_curr >= k_target - self.pre_check_window or allow_early_check:
+            if error_ratio <= 1.0:
                 state = "accepted"
             elif (
                 error_ratio < np.prod(self.err_reduction_at_step[k_curr : k_target + 1])
@@ -348,16 +342,13 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
                 state = "continue"
             else:
                 state = "too_slow_convergence"
-            if logger.isEnabledFor(logging.DEBUG):
-                logger.debug(
-                    msg=f"Evaluated stage {k_curr}, error ratio: {error_ratio}, {state}"
-                )
         return state
 
     def get_most_efficient_parameters(
         self,
         k_final: int,
         k_target: int,
+        error_ratios_k: NDArray[np.floating],
         allow_order_increase: bool,
     ) -> tuple[int, float]:
         assert k_final >= 1 and k_final <= self.table_size - 1, (
@@ -373,18 +364,16 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
             )
             next_ktarget = self.k_min
             next_step_mult = (
-                self._get_step_mult_opt(
-                    self.error_ratios_k[self.k_min - 2], self.k_min - 1
-                )
+                self._get_step_mult_opt(error_ratios_k[self.k_min - 2], self.k_min - 1)
                 * self.total_feval_cost_for_k[self.k_min]
                 / self.total_feval_cost_for_k[self.k_min - 1]
             )
 
         elif k_final <= k_target:
             s_decreased = self._get_step_mult_opt(
-                self.error_ratios_k[k_final - 2], k_final - 1
+                error_ratios_k[k_final - 2], k_final - 1
             )
-            s_same = self._get_step_mult_opt(self.error_ratios_k[k_final - 1], k_final)
+            s_same = self._get_step_mult_opt(error_ratios_k[k_final - 1], k_final)
 
             work_decreased = self.total_feval_cost_for_k[k_final - 1] / s_decreased
             work_same = (
@@ -422,12 +411,10 @@ class StepControllerExtrapKH_HW(StepControllerExtrap):
 
         else:  # different variant at edge of check window to allow for reduction down by two
             s_decreased = self._get_step_mult_opt(
-                self.error_ratios_k[k_final - 3], k_final - 2
+                error_ratios_k[k_final - 3], k_final - 2
             )  # NOTE: might not be initialized
-            s_target = self._get_step_mult_opt(
-                self.error_ratios_k[k_final - 2], k_final - 1
-            )
-            s_last = self._get_step_mult_opt(self.error_ratios_k[k_final - 1], k_final)
+            s_target = self._get_step_mult_opt(error_ratios_k[k_final - 2], k_final - 1)
+            s_last = self._get_step_mult_opt(error_ratios_k[k_final - 1], k_final)
 
             work_decreased = self.total_feval_cost_for_k[k_final - 2] / s_decreased
             work_target = self.total_feval_cost_for_k[k_final - 2] / s_target
@@ -483,6 +470,7 @@ class StepControllerExtrapKH_Deuflhard(StepControllerExtrap):
         self,
         k_final: int,
         k_target: int,
+        error_ratios_k: NDArray[np.floating],
         allow_order_increase: bool,
     ) -> tuple[int, float]:
         assert k_final >= 1 and k_final <= self.table_size - 1, (
@@ -501,9 +489,7 @@ class StepControllerExtrapKH_Deuflhard(StepControllerExtrap):
             )
             k_opt = self.k_min
             s_opt = (
-                self._get_step_mult_opt(
-                    self.error_ratios_k[self.k_min - 2], self.k_min - 1
-                )
+                self._get_step_mult_opt(error_ratios_k[self.k_min - 2], self.k_min - 1)
                 * self.total_feval_cost_for_k[self.k_min]
                 / self.total_feval_cost_for_k[self.k_min - 1]
             )
@@ -511,7 +497,7 @@ class StepControllerExtrapKH_Deuflhard(StepControllerExtrap):
             range(self.k_min, k_final + 1)
         ):  # for NR version: range(k_final-1, ...)
             # for H&W version: range(k_target - self.check_window[0], ...)
-            s_ = self._get_step_mult_opt(self.error_ratios_k[k_ - 1], k_)
+            s_ = self._get_step_mult_opt(error_ratios_k[k_ - 1], k_)
             w_ = (
                 self.total_feval_cost_for_k[k_] / s_
             )  # NOTE: since the same step length is used with the multiplier, we can calculate the relative work just from the multipliers
@@ -622,7 +608,6 @@ class StepControllerExtrapH(StepControllerExtrap):
             s_limits_scaled,
             step_multiplier_divergence,
         )
-        self.error_ratio = np.nan
 
     def initialize_scheme(
         self,
@@ -660,18 +645,7 @@ class StepControllerExtrapH(StepControllerExtrap):
 
         state: contr_ext_state_type = "continue"
 
-        if (
-            k_curr >= 2
-            and error_ratio >= self.error_ratio
-            and error_ratio
-            > 1.0  # NOTE: last check is to prevent triggering due to numerical precision
-        ):  # Hairer & Wanner divergence monitor a), does not have to be run for explicit schemes
-            state = "divergence"
-            if logger.isEnabledFor(logging.DEBUG):
-                logger.debug(
-                    msg=f"Divergence in step {k_curr}, error ratio: {error_ratio}, previous error ratio: {self.error_ratio}"
-                )
-        elif k_curr >= k_target - self.pre_check_window or allow_early_check:
+        if k_curr >= k_target - self.pre_check_window or allow_early_check:
             if (
                 k_curr >= k_target and error_ratio <= 1.0
             ):  # Convergence only allowed when target order has been reached
@@ -680,21 +654,17 @@ class StepControllerExtrapH(StepControllerExtrap):
                 state = "continue"
             else:
                 state = "too_slow_convergence"  # when pre_check_window has been set different from zero, this can trigger an early step restart if we can't expect convergence
-            if logger.isEnabledFor(logging.DEBUG):
-                logger.debug(
-                    msg=f"Evaluated stage {k_curr}, error ratio: {error_ratio}, {state}"
-                )
-        self.error_ratio = error_ratio
         return state
 
     def get_most_efficient_parameters(
         self,
         k_final: int,
         k_target: int,
+        error_ratios_k: NDArray[np.floating],
         allow_order_increase: bool,
     ) -> tuple[int, float]:
         next_ktarget = k_target
-        next_step_mult = self._get_step_mult_opt(self.error_ratio, k_target)
+        next_step_mult = self._get_step_mult_opt(error_ratios_k[k_final - 1], k_target)
 
         return next_ktarget, next_step_mult
 
@@ -719,7 +689,6 @@ class StepControllerExtrapK(StepControllerExtrap):
             s_limits_scaled,
             step_multiplier_divergence,
         )
-        self.error_ratio = np.nan
 
     def initialize_scheme(
         self,
@@ -757,15 +726,7 @@ class StepControllerExtrapK(StepControllerExtrap):
     ) -> contr_ext_state_type:
         state: contr_ext_state_type = "continue"
 
-        if (
-            k_curr >= 2 and error_ratio >= self.error_ratio
-        ):  # Hairer & Wanner divergence monitor a), does not have to be run for explicit schemes
-            state = "divergence"
-            if logger.isEnabledFor(logging.DEBUG):
-                logger.debug(
-                    msg=f"Divergence in step {k_curr}, error ratio: {error_ratio}, previous eror ratio: {self.error_ratio}"
-                )
-        elif k_curr >= k_target - self.pre_check_window or allow_early_check:
+        if k_curr >= k_target - self.pre_check_window or allow_early_check:
             if error_ratio <= 1.0:
                 state = "accepted"
             elif error_ratio > np.prod(
@@ -781,17 +742,13 @@ class StepControllerExtrapK(StepControllerExtrap):
                     logger.critical(
                         "Error tolerance can't be met with the current step and table size. Continuing anyway."
                     )
-            if logger.isEnabledFor(logging.DEBUG):
-                logger.debug(
-                    f"Evaluated stage {k_curr}, error ratio: {error_ratio}, {state}"
-                )  # NOTE: this should be printed before the warnings
-        self.error_ratio = error_ratio
         return state
 
     def get_most_efficient_parameters(
         self,
         k_final: int,
         k_target: int,
+        error_ratios_k: NDArray[np.floating],
         allow_order_increase: bool,
     ) -> tuple[int, float]:
         next_step_mult = 1.0
@@ -849,27 +806,27 @@ class StepControllerExtrapDummy(StepControllerExtrap):
             state = "accepted"
         else:
             state = "continue"
-        if logger.isEnabledFor(logging.DEBUG):
-            logger.debug(
-                f"Evaluated stage {k_curr}, error ratio: {error_ratio}, {state}"
-            )
         return state
 
     def get_most_efficient_parameters(
         self,
         k_final: int,
         k_target: int,
+        error_ratios_k: NDArray[np.floating],
         allow_order_increase: bool,
     ) -> tuple[int, float]:
         assert k_final == k_target, (
-            f"Step was finished with k_final = {k_final} not equal to k_tagret = {k_target}. This should not occur with this controller."
+            f"Step was finished with k_final = {k_final} not equal to k_target = {k_target}. This should not occur with this controller."
         )
 
         return k_target, 1.0
 
 
 class StepControllerExtrapBulirsch(StepControllerExtrap):
-    """"""
+    """Step controller implementing the strategy described by Bulirsch in "Numerical Treatment of Ordinary Differential Equations by Extrapolation Methods", 1966
+    The table index (i.e. the order) is increased until the error is below the prescribed tolerance.
+    A k_target is kept constant over the whole integration and is used to decide when to increase and when to decrease the step size.
+    The step size decrease is found from the error expansion by assuming constant errors in all steps."""
 
     def __init__(
         self,
@@ -885,7 +842,6 @@ class StepControllerExtrapBulirsch(StepControllerExtrap):
             s_limits_scaled,
             step_multiplier_divergence,
         )
-        self.error_ratio = np.nan
 
     def initialize_scheme(
         self,
@@ -915,35 +871,19 @@ class StepControllerExtrapBulirsch(StepControllerExtrap):
     ) -> contr_ext_state_type:
         state: contr_ext_state_type = "continue"
 
-        if (
-            k_curr >= 2
-            and error_ratio >= self.error_ratio
-            and error_ratio
-            > 1.0  # NOTE: last check is to prevent triggering due to numerical precision
-        ):  # Hairer & Wanner divergence monitor a), does not have to be run for explicit schemes
-            state = "divergence"
-            if logger.isEnabledFor(logging.DEBUG):
-                logger.debug(
-                    msg=f"Divergence in step {k_curr}, error ratio: {error_ratio}, previous error ratio: {self.error_ratio}"
-                )
+        if error_ratio <= 1.0 and k_curr >= self.k_min:
+            state = "accepted"
+        elif k_target >= self.table_size:
+            state = "too_slow_convergence"
         else:
-            if error_ratio <= 1.0 and k_curr >= self.k_min:
-                state = "accepted"
-            elif k_target >= self.table_size:
-                state = "too_slow_convergence"
-            else:
-                state = "continue"
-            if logger.isEnabledFor(logging.DEBUG):
-                logger.debug(
-                    msg=f"Evaluated stage {k_curr}, error ratio: {error_ratio}, {state}"
-                )
-        self.error_ratio = error_ratio
+            state = "continue"
         return state
 
     def get_most_efficient_parameters(
         self,
         k_final: int,
         k_target: int,
+        error_ratios_k: NDArray[np.floating],
         allow_order_increase: bool,
     ) -> tuple[int, float]:
 
