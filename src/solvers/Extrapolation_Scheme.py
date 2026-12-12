@@ -322,12 +322,11 @@ class ExtrapolationSolver(ABC):
             )
 
             is_diverging_error = (
-                error_ratios[k_curr - 1] >= error_ratios[k_curr - 2]
+                k_curr >= 2
+                and error_ratios[k_curr - 1] >= error_ratios[k_curr - 2]
                 and error_ratios[k_curr - 1] > 1.0
             )  # NOTE: last check is to prevent triggering due to numerical precision (when we check late for high k)
-            if (
-                k_curr >= 2 and is_diverging_error
-            ):  # Hairer & Wanner divergence monitor a), NOTE: does not have to be run for explicit schemes
+            if is_diverging_error:  # Hairer & Wanner divergence monitor a), NOTE: does not have to be run for explicit schemes
                 state = "divergence"
                 break
 
