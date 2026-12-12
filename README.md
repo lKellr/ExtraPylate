@@ -63,7 +63,7 @@ These implementations are not built for performance. Still, ODEX can be competit
 
 |    | time (s) | steps | f evals | 
 | ---|---|---|---|
-| EULEX | 1.31 |3313 | 75757 |
+| EULEX | 0.9 |2572 | 54916 |
 | ODEX | 0.88 | 2844 | 57060 |
 | ODEX (low tolerance) | 1.27 | 2601 | 109616|
 | DP54-I | 0.74 | 6779| 44821|

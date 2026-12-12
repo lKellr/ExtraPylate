@@ -321,14 +321,17 @@ class ExtrapolationSolver(ABC):
                 error, np.maximum(np.abs(x_curr), np.abs(x_pred))
             )
 
-            is_diverging_error = (
-                k_curr >= 2
-                and error_ratios[k_curr - 1] >= error_ratios[k_curr - 2]
-                and error_ratios[k_curr - 1] > 1.0
-            )  # NOTE: last check is to prevent triggering due to numerical precision (when we check late for high k)
-            if is_diverging_error:  # Hairer & Wanner divergence monitor a), NOTE: does not have to be run for explicit schemes
-                state = "divergence"
-                break
+            if (
+                self.impl_base_scheme
+            ):  # NOTE: does not have to be run for explicit schemes
+                is_diverging_error = (
+                    k_curr >= 2
+                    and error_ratios[k_curr - 1] >= error_ratios[k_curr - 2]
+                    and error_ratios[k_curr - 1] > 1.0
+                )  # NOTE: last check is to prevent triggering due to numerical precision (when we check late for high k)
+                if is_diverging_error:  # Hairer & Wanner divergence monitor a)
+                    state = "divergence"
+                    break
 
             state = self.step_controller.evaluate_step(
                 error_ratios[k_curr - 1],
