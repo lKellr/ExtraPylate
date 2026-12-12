@@ -307,12 +307,13 @@ class TestResult:
         )
 
     @pytest.mark.parametrize(
-        "solver, k_target, substep_seq, expected_result, additional_kwargs",
+        "solver, k_target, substep_seq, expected_error_ratios, expected_result, additional_kwargs",
         [
             (
                 EulerExtrapolation,
                 10,
                 "harmonic",
+                np.array([]),
                 np.array([2.427327970109183, 1.5674871317497703]),
                 {},
             ),
@@ -320,6 +321,20 @@ class TestResult:
                 EulerExtrapolation,
                 10,
                 "Romberg",
+                np.array(
+                    [
+                        7.6911115494555634e03,
+                        1.9112500352158299e03,
+                        3.4544382123640361e02,
+                        4.6247994896180046e01,
+                        4.8616133097297554e-01,
+                        5.2767411660482655e-02,
+                        1.0663558664699730e-03,
+                        4.7717672313775777e-06,
+                        5.8634725912700717e-09,
+                        5.2456479905140539e-11,
+                    ]
+                ),
                 np.array([2.4273477125781437, 1.5674711026449137]),
                 {},
             ),
@@ -327,6 +342,20 @@ class TestResult:
                 EulerExtrapolation,
                 10,
                 "Bulirsch",
+                np.array(
+                    [
+                        7.6911115494555634e03,
+                        2.1355869560848964e03,
+                        1.2316580348259290e03,
+                        2.3097421409648564e02,
+                        5.6852769207114960e01,
+                        1.5436453868816727e01,
+                        6.4380480476401980e-01,
+                        1.2398166579487233e-01,
+                        1.4934292025228904e-02,
+                        5.5033374026995988e-04,
+                    ]
+                ),
                 np.array([2.427347719551603, 1.5674711005218198]),
                 {},
             ),
@@ -334,6 +363,20 @@ class TestResult:
                 ModMidpointExtrapolationRational,
                 10,
                 "Bulirsch_even",
+                np.array(
+                    [
+                        1.4945177584639800e03,
+                        2.3264533514150131e01,
+                        8.8191586926808530e-01,
+                        3.7771465893703124e-03,
+                        1.1430877235319691e-04,
+                        3.6095461251847153e-08,
+                        1.8701615624018972e-10,
+                        0.0000000000000000e00,
+                        0.0000000000000000e00,
+                        0.0,
+                    ]
+                ),
                 np.array([2.427347712588936, 1.567471102635822]),
                 {},
             ),
@@ -354,6 +397,7 @@ class TestResult:
             "fours",
             "SODEX",
         ],
+        expected_error_ratios: NDArray[np.floating],
         expected_result: NDArray[np.floating],
         additional_kwargs: dict,
     ):
@@ -375,14 +419,24 @@ class TestResult:
             **additional_kwargs,
         )
 
-        new_solution, state, k_final, step_info = solver_extrap.extrapolation_step(
-            t_curr=t0,
-            x_curr=x0,
-            k_target=k_target,
-            step_size=t_max - t0,
+        new_solution, state, k_final, error_ratios, step_info = (
+            solver_extrap.extrapolation_step(
+                t_curr=t0,
+                x_curr=x0,
+                k_target=k_target,
+                step_size=t_max - t0,
+            )
         )
         assert state == "accepted", f"State = {state}"
         assert k_final == k_target, f"wrong k_final {k_final} != {k_target}"
+        assert error_ratios.size == 11, (
+            f"unexpected size of error_ratios {error_ratios.size}, should be 11"
+        )
+        assert error_ratios[:k_target] == pytest.approx(
+            expected_error_ratios, abs=self.atol
+        ), (
+            f"Unexpected error ratio with e = {error_ratios[:k_target]}, should be {expected_error_ratios}, error: {error_ratios[:k_target] - expected_error_ratios}."
+        )
         assert new_solution == pytest.approx(expected_result, abs=self.atol), (
             f"Unexpected final result with x = {new_solution}, should be {expected_result}, error: {new_solution - expected_result}."
         )
