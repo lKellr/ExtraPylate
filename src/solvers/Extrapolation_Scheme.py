@@ -270,12 +270,14 @@ class ExtrapolationSolver(ABC):
         )
         # calculate initial jacobian, will be reused at the start of each extrapolation step
         jac0 = None
-        if self.impl_base_scheme:  # TODO: recompute only if theta is above some tolerance, reuse if it is a retry!
+        if (
+            self.impl_base_scheme and theta > self.tol_theta_jac_recomp
+        ):  # TODO: recompute only if theta is above some tolerance, reuse if it is a retry!
             jac0 = self.jac_fun(t_curr, x_curr)
 
         # this is allocated with max size, alternative would be to extend the size each loop iteration, not sure if this would be smart in terms of repeated allocation performance cost
         T_table_k = np.empty((self.table_size, x_curr.shape[0]), self.dtype)
-        T_table_k[0], is_diverging = self.base_scheme(
+        T_table_k[0], theta = self.base_scheme(
             x_curr,
             t_curr,
             t_max=t_curr + step_size,
@@ -283,19 +285,21 @@ class ExtrapolationSolver(ABC):
             jac0=jac0,
         )
 
-        state: contr_ext_state_type = "continue" if not is_diverging else "divergence"
+        state: contr_ext_state_type = "continue" if theta < 1.0 else "divergence"
         k_curr = 0
         while state == "continue":
             k_curr += 1
             # Basic operations: compute with more steps, then fill row in tableau
-            T_fine_base_order, is_diverging = self.base_scheme(
+            T_fine_base_order, theta = self.base_scheme(
                 x_curr,
                 t_curr,
                 t_max=t_curr + step_size,
                 n_steps=self.substep_seq[k_curr],
                 jac0=jac0,
             )
-            if is_diverging:  # early exit: we don't have to calculate the next result and check the error if we are already diverging
+            if (
+                theta >= 1.0
+            ):  # early exit: we don't have to calculate the next result and check the error if we are already diverging
                 if logger.isEnabledFor(logging.DEBUG):
                     logger.debug(
                         f"Early exit in stage {k_curr} due to divergence in the solver"
@@ -332,7 +336,9 @@ class ExtrapolationSolver(ABC):
         )  # When a Jacobian is present, i also perform a LU factorization
         step_info["n_jaceval"] = 1 * self.impl_base_scheme
         step_info["local_error"] = error
-        step_info["local_order"] = self.get_local_order(k_curr + (not is_diverging))
+        step_info["local_order"] = self.get_local_order(
+            k_curr + (state != "divergence")
+        )
 
         if logger.isEnabledFor(logging.DEBUG):
             logger.debug(
@@ -1273,7 +1279,7 @@ class LimplicitMidpointExtrapolation(ExtrapolationSolver):
                     / max(self.tol_calc.get_scaled_error_norm(delta_x_0, x0), 1.0)
                 )
                 if theta_Lipschitz > 1.0:
-                    return ddelta_x_n, True
+                    return ddelta_x_n, theta_Lipschitz
 
         if self.use_smoothing:  # Bader's smoothing, requires one additional step before which we save the previous value of x
             rhs = 2 * (
