@@ -30,7 +30,11 @@ t_max = 40.0  # interesting solutions for t_max ~ 1e11
 x0 = np.array([1.0, 0.0, 0.0])
 
 s = LimplicitEulerExtrapolation(
-    ode_fun=x_dot, num_odes=2, jac_fun=None, atol=1e-3, rtol=1e-2, table_size=12
+    ode_fun=x_dot,
+    num_odes=2,
+    jac_fun=None,
+    tol_calc=ToleranceCalculator(atol=1e-3, rtol=1e-2),
+    table_size=12,
 )
 time, result, solve_info = s.solve(x0, t_max, 1e-3)
 

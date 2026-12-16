@@ -3,6 +3,7 @@ from matplotlib import pyplot as plt
 import logging
 from numpy.typing import NDArray
 
+from modules.tolerance import ToleranceCalculator
 from solvers.embedded import DP54
 
 
@@ -33,8 +34,7 @@ time, result, solve_info = DP54(
     x0,
     t_max,
     h_limits=(1e-16, np.inf),
-    atol=1e-8,
-    rtol=1e-6,
+    tol_calc=ToleranceCalculator(atol=1e-8, rtol=1e-6),
 )
 
 fig, ax = plt.subplots()

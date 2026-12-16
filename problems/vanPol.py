@@ -4,6 +4,7 @@ from numpy.typing import NDArray
 
 import numpy as np
 from matplotlib import pyplot as plt
+from modules.tolerance import ToleranceCalculator
 from solvers.explicit import *
 from solvers.Extrapolation_Scheme import (
     LimplicitEulerExtrapolation,
@@ -48,7 +49,7 @@ s = LimplicitEulerExtrapolation(
     ode_fun=x_dot,
     num_odes=2,
     jac_fun=jac,
-    step_controller=StepControllerExtrapKH_HW(atol=1e-3, rtol=1e-2),
+    tol_calc=ToleranceCalculator(atol=1e-3, rtol=1e-2),
     table_size=12,
 )
 time, result, solve_info = s.solve(x0, t_max, 1e-3)
