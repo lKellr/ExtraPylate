@@ -318,7 +318,10 @@ class ExtrapolationSolver(ABC):
 
             # exit conditions
             error_ratios[k_curr - 1] = self.tol_calc.get_scaled_error_norm(
-                error, np.maximum(np.abs(x_curr), np.abs(x_pred))
+                error,
+                np.maximum(
+                    np.abs(x_curr), np.abs(x_pred)
+                ),  # NOTE: x_pred changes for each k, error ratios might not be comparable
             )
 
             if (
@@ -345,7 +348,7 @@ class ExtrapolationSolver(ABC):
                     f"Stage reached: {k_curr}, error: {error}, error ratio: {error_ratios[k_curr - 1]}, {state}"
                 )
 
-        if state == "divergence" and logger.isEnabledFor(logging.DEBUG):
+        if logger.isEnabledFor(logging.DEBUG) and state == "divergence":
             logger.debug(
                 f"Early exit in stage {k_curr} due to divergence in the solver"
             )
